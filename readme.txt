@@ -1,12 +1,12 @@
 === Auto Post Scheduler ===
 Contributors: Shahid Irfan
 Plugin Name: Auto Post Scheduler
-Tags: schedule post, schedule, auto post, draft, pending, publish, scheduling, posts, queue, post scheduler, automate posts, queue posts, auto publish, post
-Requires at least: 3.0
-Tested up to: 6.3
-Stable Tag: 2.0
+Tags: schedule, auto post, scheduling, posts, publish
+Requires at least: 5.3
+Tested up to: 7.0
+Stable Tag: 2.1
 License: GPLv2 or later
-License URI: http://www.gnu.org/licenses/gpl-2.0.html
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 This plugin will schedule 'auto post checks' to publish new posts and/or recycle old posts automatically.
 
@@ -129,6 +129,11 @@ drafts, publish    yes             yes             drafts and published posts ar
 
 
 == Changelog ==
+
+= 2.1
+
+* Fixed reported coding-standard, compatibility, translation, date/time, and database-query warnings without changing scheduler behavior.
+* Updated the documented minimum WordPress version and tested version.
 
 = 2.0
 

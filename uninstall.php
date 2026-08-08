@@ -42,7 +42,9 @@ if( ! defined( 'WP_UNINSTALL_PLUGIN' ) )
         delete_option('aps_db_version');
         delete_option('aps_max_log');
 
-        //drop custom db table
+        // Drop custom DB table.
         global $wpdb;
-        $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}" . "aps_log" );
+        $table_name = esc_sql( $wpdb->prefix . 'aps_log' );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+        $wpdb->query( "DROP TABLE IF EXISTS {$table_name}" );
 ?>

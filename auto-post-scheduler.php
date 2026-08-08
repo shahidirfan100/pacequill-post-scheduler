@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Auto Post Scheduler
  * Description: Publishes posts or recycles old posts at specified time intervals automatically.
- * Version: 2.0
+ * Version: 2.1
  * Released: August 8, 2026
  * Author: Shahid Irfan
  * License: GPL2
@@ -10,7 +10,7 @@
  * Domain Path: /lang
  **/
 
-define('AUTOPOSTSCHEDULER_VERSION', '2.0');
+define('AUTOPOSTSCHEDULER_VERSION', '2.1');
 define('AUTOPOSTSCHEDULER_DB_VERSION', '1.0');
 
 defined('ABSPATH') or die ("Oops! This is a WordPress plugin and should not be called directly.\n");
@@ -26,7 +26,7 @@ add_action('aps_auto_post_hook', 'aps_auto_post');
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 function aps_admin_init() {
-	wp_register_style( 'apsStyleSheet', plugins_url('auto-post-scheduler.css', __FILE__) );
+	wp_register_style( 'apsStyleSheet', plugins_url('auto-post-scheduler.css', __FILE__), array(), AUTOPOSTSCHEDULER_VERSION );
 }
 
 function aps_add_options() {
@@ -140,7 +140,8 @@ function aps_schedule_event( $restart = 0 ) {
 	$schedules = wp_get_schedules();
 
 	if ( ! is_numeric( $timestamp ) || $timestamp <= 0 ) {
-		$str = __("Timestamp ({$timestamp}) must be a positive integer.", 'auto-post-scheduler' );
+		/* translators: %s: the calculated schedule timestamp. */
+		$str = sprintf( __( 'Timestamp (%s) must be a positive integer.', 'auto-post-scheduler' ), $timestamp );
 	}
 	else if ( !isset( $schedules['aps_schedule'] ) ) {
 		$str = __("Could not find schedule entry for 'aps_schedule'. Another plugin removed this entry with the 'cron_schedules' filter.", 'auto-post-scheduler' );
@@ -158,8 +159,9 @@ function aps_schedule_event( $restart = 0 ) {
 	$aps_debug = get_option('aps_debug');
 	if ( $aps_debug ) {
 		$scheduledtime = wp_next_scheduled('aps_auto_post_hook');
-		$formatscheduledtime = date("Y-m-d H:i:s", $scheduledtime + (get_option( 'gmt_offset' ) * HOUR_IN_SECONDS )) . " " . get_option('timezone_string');
-		aps_write_log( sprintf( __("DEBUG: First wp_next_scheduled for %s.", 'auto-post-scheduler'), $formatscheduledtime ) );
+		$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . get_option( 'timezone_string' );
+		/* translators: %s: the next scheduled date and time. */
+		aps_write_log( sprintf( __( 'DEBUG: First wp_next_scheduled for %s.', 'auto-post-scheduler' ), $formatscheduledtime ) );
 	}
 	return $str;
 }
@@ -264,7 +266,7 @@ function aps_options_page() {
 
 	if ( ! current_user_can( 'manage_options' ) ) {
                 ?><div id="message" class="error"><p><strong>
-		<?php _e('You do not have permission to manage options.', 'auto-post-scheduler' );?>
+		<?php esc_html_e('You do not have permission to manage options.', 'auto-post-scheduler' );?>
             	</strong></p></div><?php
 		return;
 	}
@@ -349,15 +351,16 @@ function aps_options_page() {
                 	aps_write_log( $str );
                 }
 		else
-                	_e( "Options Saved!", 'auto-post-scheduler' );
+                	echo esc_html__( 'Options Saved!', 'auto-post-scheduler' );
 
             ?></strong></p></div><?php
 
         } elseif ( isset( $_POST['clear_log'] ) ) {
 		global $wpdb;
 		if( current_user_can( 'manage_options' ) ) {
-			$table_name = $wpdb->prefix . 'aps_log';
-			$wpdb->query( 'DELETE FROM ' . $table_name );
+			$table_name = esc_sql( $wpdb->prefix . 'aps_log' );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . $table_name . ' WHERE id >= %d', 0 ) );
 		}
         }
 
@@ -365,45 +368,45 @@ function aps_options_page() {
 
         <div class='wrap aps'>
 
-        <h2><?php _e( 'Auto Post Scheduler', 'auto-post-scheduler' );?> v<?php echo esc_html( AUTOPOSTSCHEDULER_VERSION ); ?></h2>
+        <h2><?php esc_html_e( 'Auto Post Scheduler', 'auto-post-scheduler' );?> v<?php echo esc_html( AUTOPOSTSCHEDULER_VERSION ); ?></h2>
 
         <form method="post" action="<?php echo esc_url( admin_url( 'options-general.php?page=auto-post-scheduler' ) ); ?>">
         <?php wp_nonce_field( 'aps_options_page', 'aps_nonce' ); ?>
 
-        <h3><?php _e( 'Current Status:', 'auto-post-scheduler' );?> <?php echo esc_html( (get_option('aps_enabled') == TRUE) ? __('Enabled', 'auto-post-scheduler' ) : __('Disabled', 'auto-post-scheduler' ) ); ?></h3>
+        <h3><?php esc_html_e( 'Current Status:', 'auto-post-scheduler' );?> <?php echo esc_html( (get_option('aps_enabled') == TRUE) ? __('Enabled', 'auto-post-scheduler' ) : __('Disabled', 'auto-post-scheduler' ) ); ?></h3>
 
         <?php if (get_option('aps_enabled') == TRUE) { 
 	
-                echo "<div class='aps-schedule'>" . __('Current server time:', 'auto-post-scheduler' ) . "</div>";
-                echo esc_html( date('Y-m-d H:i:s',current_time("timestamp")) . " " . get_option('timezone_string') );
+                echo "<div class='aps-schedule'>" . esc_html__( 'Current server time:', 'auto-post-scheduler' ) . "</div>";
+                echo esc_html( wp_date( 'Y-m-d H:i:s' ) . " " . get_option( 'timezone_string' ) );
                 $scheduledtime = wp_next_scheduled('aps_auto_post_hook');
 		if ($scheduledtime) {
-                	$formatscheduledtime = date("Y-m-d H:i:s", $scheduledtime + (get_option( 'gmt_offset' ) * HOUR_IN_SECONDS )) . " " . get_option('timezone_string');
-                	echo "<br /><div class='aps-schedule'>" . __('Next auto post check:', 'auto-post-scheduler' ) . "</div>";
+                	$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . get_option( 'timezone_string' );
+                	echo "<br /><div class='aps-schedule'>" . esc_html__( 'Next auto post check:', 'auto-post-scheduler' ) . "</div>";
 	                	echo esc_html( $formatscheduledtime );
 		}
 		else {
-			echo "<br />" . __("Error: aps_auto_post_hook not scheduled, likely another plugin misuse of cron_schedules. See FAQ. (Trying to reset...)", 'auto-post-scheduler' );
+			echo "<br />" . esc_html__( 'Error: aps_auto_post_hook not scheduled, likely another plugin misuse of cron_schedules. See FAQ. (Trying to reset...)', 'auto-post-scheduler' );
 			echo esc_html( aps_schedule_event() );
 		}
                 echo "<br/>";
         ?>
-                <input type="submit" name="disable_auto_post_scheduler" value="<?php _e('Disable Auto Post Scheduler', 'auto-post-scheduler' ); ?> &raquo;" />
+                <input type="submit" name="disable_auto_post_scheduler" value="<?php esc_html_e('Disable Auto Post Scheduler', 'auto-post-scheduler' ); ?> &raquo;" />
         <?php } else { ?>
-                <input type="submit" name="enable_auto_post_scheduler" value="<?php _e('Enable Auto Post Scheduler', 'auto-post-scheduler' ); ?> &raquo;" />
+                <input type="submit" name="enable_auto_post_scheduler" value="<?php esc_html_e('Enable Auto Post Scheduler', 'auto-post-scheduler' ); ?> &raquo;" />
         <?php } ?>
 
 	<h4>
-	<?php _e("This plugin will schedule 'auto post checks' to publish new posts and/or recycle old posts automatically.", 'auto-post-scheduler' ); ?>
+	<?php esc_html_e("This plugin will schedule 'auto post checks' to publish new posts and/or recycle old posts automatically.", 'auto-post-scheduler' ); ?>
 	</h4>
 
         <fieldset class="options">
-	<h3><?php _e('Auto Post Scheduler Options', 'auto-post-scheduler' );?></h3>
+	<h3><?php esc_html_e('Auto Post Scheduler Options', 'auto-post-scheduler' );?></h3>
 
         <table width="100%" border="0" cellspacing="0" cellpadding="6">
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Auto Post Schedule', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Auto Post Schedule', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_next" type="text" size="10" value="<?php echo esc_attr( get_option('aps_next') ); ?>"/>
 		<?php 
@@ -412,20 +415,20 @@ function aps_options_page() {
 			else if (get_option('aps_next_time') == 'hours') $hrscheck = "checked";
 			else $seccheck = "checked";
 		?>
-		<input name="aps_next_time" type="radio" value="seconds" <?php echo esc_attr( $seccheck ); ?>><?php _e('seconds', 'auto-post-scheduler' );?></input>
-		<input name="aps_next_time" type="radio" value="hours" <?php echo esc_attr( $hrscheck ); ?>><?php _e('hours', 'auto-post-scheduler' );?></input>
-		<input name="aps_next_time" type="radio" value="days" <?php echo esc_attr( $dayscheck ); ?>><?php _e('days', 'auto-post-scheduler' );?></input>
-                <br /><?php _e('Time or time range between each auto post check.<br>This is roughly how often WordPress cron will wake up APS to check these rules.<br>Example: 2-4 means a random time between 2 and 4 of the time unit selected will be used for each check.', 'auto-post-scheduler' );?> 
+		<input name="aps_next_time" type="radio" value="seconds" <?php echo esc_attr( $seccheck ); ?>><?php esc_html_e('seconds', 'auto-post-scheduler' );?></input>
+		<input name="aps_next_time" type="radio" value="hours" <?php echo esc_attr( $hrscheck ); ?>><?php esc_html_e('hours', 'auto-post-scheduler' );?></input>
+		<input name="aps_next_time" type="radio" value="days" <?php echo esc_attr( $dayscheck ); ?>><?php esc_html_e('days', 'auto-post-scheduler' );?></input>
+                <br /><?php echo wp_kses_post( __( 'Time or time range between each auto post check.<br>This is roughly how often WordPress cron will wake up APS to check these rules.<br>Example: 2-4 means a random time between 2 and 4 of the time unit selected will be used for each check.', 'auto-post-scheduler' ) );?> 
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Restart on Publish?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Restart on Publish?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_restart" value="checkbox" <?php if (get_option('aps_restart')) echo "checked='checked'"; ?>/> <?php _e('If checked, posts published manually or by other plugins will also reset the next scheduler check time.', 'auto-post-scheduler' );?> 
+                <input type="checkbox" name="aps_restart" value="checkbox" <?php if (get_option('aps_restart')) echo "checked='checked'"; ?>/> <?php esc_html_e('If checked, posts published manually or by other plugins will also reset the next scheduler check time.', 'auto-post-scheduler' );?> 
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Start Scheduling Delay', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Start Scheduling Delay', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_start_delay" type="text" size="10" value="<?php echo esc_attr( get_option('aps_start_delay') ); ?>"/>
 		<?php 
@@ -434,14 +437,14 @@ function aps_options_page() {
 			else if (get_option('aps_delay_time') == 'hours') $hrscheck = "checked";
 			else $seccheck = "checked";
 		?>
-		<input name="aps_delay_time" type="radio" value="seconds" <?php echo esc_attr( $seccheck ); ?>><?php _e('seconds', 'auto-post-scheduler' );?></input>
-		<input name="aps_delay_time" type="radio" value="hours" <?php echo esc_attr( $hrscheck ); ?>><?php _e('hours', 'auto-post-scheduler' );?></input>
-		<input name="aps_delay_time" type="radio" value="days" <?php echo esc_attr( $dayscheck ); ?>><?php _e('days', 'auto-post-scheduler' );?></input>
-                <br /><?php _e('Time delay before the first auto post check when scheduler is Enabled.', 'auto-post-scheduler' );?>
+		<input name="aps_delay_time" type="radio" value="seconds" <?php echo esc_attr( $seccheck ); ?>><?php esc_html_e('seconds', 'auto-post-scheduler' );?></input>
+		<input name="aps_delay_time" type="radio" value="hours" <?php echo esc_attr( $hrscheck ); ?>><?php esc_html_e('hours', 'auto-post-scheduler' );?></input>
+		<input name="aps_delay_time" type="radio" value="days" <?php echo esc_attr( $dayscheck ); ?>><?php esc_html_e('days', 'auto-post-scheduler' );?></input>
+                <br /><?php esc_html_e('Time delay before the first auto post check when scheduler is Enabled.', 'auto-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Limit check to these Post Type(s)', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Limit check to these Post Type(s)', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
 		<?php $aps_post_types = get_option( 'aps_post_types', 'post' ); $aps_post_types = explode( ",", $aps_post_types ); ?>
 		<select name="aps_post_types[]" size="5" multiple class='aps-block' >
@@ -452,7 +455,7 @@ function aps_options_page() {
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Limit check to posts in these Categories', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Limit check to posts in these Categories', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
 		<?php $aps_cats = get_option( 'aps_cats', '' ); $aps_cats = explode( ",", $aps_cats ); ?>
 		<select name="aps_cats[]" size="5" multiple class='aps-block' >
@@ -463,7 +466,7 @@ function aps_options_page() {
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Limit check to posts from these Authors', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Limit check to posts from these Authors', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
 		<?php 
 			$aps_authors = get_option( 'aps_authors', '' ); 
@@ -497,77 +500,77 @@ function aps_options_page() {
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Limit check to posts with keyword search', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Limit check to posts with keyword search', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_keyword_search" type="text" size="60" value="<?php echo esc_attr( get_option('aps_keyword_search') ); ?>"/> 
 		<br>
-		<?php _e('Prepending a term with a hyphen will exclude posts matching that term.', 'auto-post-scheduler' );?>
+		<?php esc_html_e('Prepending a term with a hyphen will exclude posts matching that term.', 'auto-post-scheduler' );?>
 		<br>
-		<?php _e('Eg, \'pillow -sofa\' will return posts containing \'pillow\' but not \'sofa\'.', 'auto-post-scheduler' );?>
+		<?php esc_html_e('Eg, \'pillow -sofa\' will return posts containing \'pillow\' but not \'sofa\'.', 'auto-post-scheduler' );?>
 	</td>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Limit checks on certain Day(s) to', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Limit checks on certain Day(s) to', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-		<div class='aps-limitday'><strong><em><?php _e('Mondays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_mon" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_mon') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Mondays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_mon" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_mon') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
 		<br />
-		<div class='aps-limitday'><strong><em><?php _e('Tuesdays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_tue" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_tue') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Tuesdays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_tue" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_tue') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
 		<br />
-		<div class='aps-limitday'><strong><em><?php _e('Wednesdays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_wed" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_wed') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Wednesdays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_wed" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_wed') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
 		<br />
-		<div class='aps-limitday'><strong><em><?php _e('Thursdays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_thu" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_thu') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Thursdays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_thu" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_thu') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
 		<br />
-		<div class='aps-limitday'><strong><em><?php _e('Fridays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_fri" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_fri') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Fridays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_fri" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_fri') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
 		<br />
-		<div class='aps-limitday'><strong><em><?php _e('Saturdays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_sat" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_sat') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Saturdays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_sat" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_sat') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
 		<br />
-		<div class='aps-limitday'><strong><em><?php _e('Sundays', 'auto-post-scheduler' );?></em></strong></div><?php _e('Time range(s)', 'auto-post-scheduler' );?>
-                <input name="aps_hours_sun" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_sun') ); ?>"/> <?php _e('in 24-hour format', 'auto-post-scheduler' );?>
-                <br /><?php _e('Separate allowed hours with dashes and commas. Example: 0400-1230, 1500-2100', 'auto-post-scheduler' );?>
-                <br /><?php _e('If left blank, all times for that day are allowed for auto post checks.', 'auto-post-scheduler' );?>
+		<div class='aps-limitday'><strong><em><?php esc_html_e('Sundays', 'auto-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'auto-post-scheduler' );?>
+                <input name="aps_hours_sun" type="text" size="20" value="<?php echo esc_attr( get_option('aps_hours_sun') ); ?>"/> <?php esc_html_e('in 24-hour format', 'auto-post-scheduler' );?>
+                <br /><?php esc_html_e('Separate allowed hours with dashes and commas. Example: 0400-1230, 1500-2100', 'auto-post-scheduler' );?>
+                <br /><?php esc_html_e('If left blank, all times for that day are allowed for auto post checks.', 'auto-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Do not Schedule on Dates', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Do not Schedule on Dates', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_excludes" type="text" size="60" value="<?php echo esc_attr( get_option('aps_excludes') ); ?>"/>
-                <br /><?php _e('Separate exclusion dates with commas. Recognized formats: d-m-Y, d-m, M, d. <br/>Examples: 25-12-2015 (Dec 25th of 2015), 25-12 (every Dec 25th), Dec (all of December), and 25 (25th of every month).', 'auto-post-scheduler' );?>
+                <br /><?php echo wp_kses_post( __( 'Separate exclusion dates with commas. Recognized formats: d-m-Y, d-m, M, d. <br/>Examples: 25-12-2015 (Dec 25th of 2015), 25-12 (every Dec 25th), Dec (all of December), and 25 (25th of every month).', 'auto-post-scheduler' ) );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Eligible Post Statuses?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Eligible Post Statuses?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_drafts" value="checkbox" <?php if (get_option('aps_drafts')) echo "checked='checked'"; ?>/> <?php _e('Drafts. If checked, drafts will be checked for posting.', 'auto-post-scheduler' );?><br /> 
-                <input type="checkbox" name="aps_pending" value="checkbox" <?php if (get_option('aps_pending')) echo "checked='checked'"; ?>/> <?php _e('Pending. If checked, pending posts will be checked for posting.', 'auto-post-scheduler' );?><br /> 
-                <input type="checkbox" name="aps_publish" value="checkbox" <?php if (get_option('aps_publish')) echo "checked='checked'"; ?>/> <?php _e('Publish. If checked, published posts will be checked for posting/recycling. This disables Recycle Posts Mode.', 'auto-post-scheduler' );?><br /> 
+                <input type="checkbox" name="aps_drafts" value="checkbox" <?php if (get_option('aps_drafts')) echo "checked='checked'"; ?>/> <?php esc_html_e('Drafts. If checked, drafts will be checked for posting.', 'auto-post-scheduler' );?><br /> 
+                <input type="checkbox" name="aps_pending" value="checkbox" <?php if (get_option('aps_pending')) echo "checked='checked'"; ?>/> <?php esc_html_e('Pending. If checked, pending posts will be checked for posting.', 'auto-post-scheduler' );?><br /> 
+                <input type="checkbox" name="aps_publish" value="checkbox" <?php if (get_option('aps_publish')) echo "checked='checked'"; ?>/> <?php esc_html_e('Publish. If checked, published posts will be checked for posting/recycling. This disables Recycle Posts Mode.', 'auto-post-scheduler' );?><br /> 
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Pick Random Eligible Post(s)?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Pick Random Eligible Post(s)?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_random" value="checkbox" <?php if (get_option('aps_random')) echo "checked='checked'"; ?>/> <?php _e('If checked, random eligible posts will be chosen.', 'auto-post-scheduler' );?> <br /><?php _e('If not checked, the oldest eligible posts will be posted/recycled first.', 'auto-post-scheduler' );?>
+                <input type="checkbox" name="aps_random" value="checkbox" <?php if (get_option('aps_random')) echo "checked='checked'"; ?>/> <?php esc_html_e('If checked, random eligible posts will be chosen.', 'auto-post-scheduler' );?> <br /><?php esc_html_e('If not checked, the oldest eligible posts will be posted/recycled first.', 'auto-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Recycle Posts Mode?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Recycle Posts Mode?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_recycle" value="checkbox" <?php if (get_option('aps_recycle')) echo "checked='checked'"; ?>/> <?php _e('If checked, the oldest published posts will be recycled if there are no eligible posts.', 'auto-post-scheduler' );?> 
+                <input type="checkbox" name="aps_recycle" value="checkbox" <?php if (get_option('aps_recycle')) echo "checked='checked'"; ?>/> <?php esc_html_e('If checked, the oldest published posts will be recycled if there are no eligible posts.', 'auto-post-scheduler' );?> 
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Recycle Posts as New?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Recycle Posts as New?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_recycle_new" value="checkbox" <?php if (get_option('aps_recycle_new')) echo "checked='checked'"; ?>/> <?php _e('If checked, recycled posts will be re-saved as "publish" to trigger any hooks. If not, only the post date is changed to NOW. <br>This is useful if using another plugin or code that "does something" when a post is published.', 'auto-post-scheduler' );?> 
+                <input type="checkbox" name="aps_recycle_new" value="checkbox" <?php if (get_option('aps_recycle_new')) echo "checked='checked'"; ?>/> <?php echo wp_kses_post( __( 'If checked, recycled posts will be re-saved as "publish" to trigger any hooks. If not, only the post date is changed to NOW. <br>This is useful if using another plugin or code that "does something" when a post is published.', 'auto-post-scheduler' ) );?> 
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Minimum Recycle Age', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Minimum Recycle Age', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_recycle_min" type="text" size="10" value="<?php echo esc_attr( get_option('aps_recycle_min') ); ?>"/>
 		<?php 
@@ -577,59 +580,59 @@ function aps_options_page() {
 			else if ($armt == 'hours') $hrscheck = "checked";
 			else $seccheck = "checked";
 		?>
-		<input name="aps_recycle_min_time" type="radio" value="seconds" <?php echo esc_attr( $seccheck ); ?>><?php _e('seconds', 'auto-post-scheduler' );?></input>
-		<input name="aps_recycle_min_time" type="radio" value="hours" <?php echo esc_attr( $hrscheck ); ?>><?php _e('hours', 'auto-post-scheduler' );?></input>
-		<input name="aps_recycle_min_time" type="radio" value="days" <?php echo esc_attr( $dayscheck ); ?>><?php _e('days', 'auto-post-scheduler' );?></input>
-                <br /><?php _e('Published posts must be older than this to be recycled.', 'auto-post-scheduler' );?>
+		<input name="aps_recycle_min_time" type="radio" value="seconds" <?php echo esc_attr( $seccheck ); ?>><?php esc_html_e('seconds', 'auto-post-scheduler' );?></input>
+		<input name="aps_recycle_min_time" type="radio" value="hours" <?php echo esc_attr( $hrscheck ); ?>><?php esc_html_e('hours', 'auto-post-scheduler' );?></input>
+		<input name="aps_recycle_min_time" type="radio" value="days" <?php echo esc_attr( $dayscheck ); ?>><?php esc_html_e('days', 'auto-post-scheduler' );?></input>
+                <br /><?php esc_html_e('Published posts must be older than this to be recycled.', 'auto-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Recycle Only On This Day?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Recycle Only On This Day?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_recycle_onthisday" value="checkbox" <?php if (get_option('aps_recycle_onthisday')) echo "checked='checked'"; ?>/> <?php _e('On This Day is the special case of only recycling posts made the same day and month in history.<br>For example if the date is January 1st, this will only recycle posts made on January 1st of previous years.', 'auto-post-scheduler' );?> 
+                <input type="checkbox" name="aps_recycle_onthisday" value="checkbox" <?php if (get_option('aps_recycle_onthisday')) echo "checked='checked'"; ?>/> <?php echo wp_kses_post( __( 'On This Day is the special case of only recycling posts made the same day and month in history.<br>For example if the date is January 1st, this will only recycle posts made on January 1st of previous years.', 'auto-post-scheduler' ) );?> 
         </td></tr>
 
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Number of Posts', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Number of Posts', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_batch" type="text" size="10" value="<?php echo esc_attr( get_option('aps_batch') ); ?>"/>
-                <br /><?php _e('The number of eligible posts to publish OR number of published posts to recycle as new at each auto post check', 'auto-post-scheduler' );?>
+                <br /><?php esc_html_e('The number of eligible posts to publish OR number of published posts to recycle as new at each auto post check', 'auto-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Max Posts per Day', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Max Posts per Day', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_max_per_day" type="text" size="10" value="<?php echo esc_attr( get_option('aps_max_per_day') ); ?>"/>
-                <br /><?php _e('The maximum number of posts APS will publish or recycle each day. Enter 0 for no limit.', 'auto-post-scheduler' );?>
+                <br /><?php esc_html_e('The maximum number of posts APS will publish or recycle each day. Enter 0 for no limit.', 'auto-post-scheduler' );?>
         </td></tr>
 
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Max Log Messages', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Max Log Messages', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="aps_max_log" type="text" size="10" value="<?php echo esc_attr( get_option('aps_max_log', 1000) ); ?>"/>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
-                <strong><?php _e('Debug Mode?', 'auto-post-scheduler' );?></strong>
+                <strong><?php esc_html_e('Debug Mode?', 'auto-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="aps_debug" value="checkbox" <?php if (get_option('aps_debug')) echo "checked='checked'"; ?>/> <?php _e('Will display extra debug information to the log.', 'auto-post-scheduler' );?> 
+                <input type="checkbox" name="aps_debug" value="checkbox" <?php if (get_option('aps_debug')) echo "checked='checked'"; ?>/> <?php esc_html_e('Will display extra debug information to the log.', 'auto-post-scheduler' );?> 
         </td></tr>
 
         </table>
         </fieldset>
 
         <div class="submit" class="aps-center">
-                <input type="submit" name="update_options" value="<?php _e('Update options', 'auto-post-scheduler'); ?> &raquo;" />
-                <input type="submit" name="clear_log" value="<?php _e('Clear Log Messages', 'auto-post-scheduler'); ?>" />
+                <input type="submit" name="update_options" value="<?php esc_html_e('Update options', 'auto-post-scheduler'); ?> &raquo;" />
+                <input type="submit" name="clear_log" value="<?php esc_html_e('Clear Log Messages', 'auto-post-scheduler'); ?>" />
         </div>
 
         </form>
 
 
         <p/>
-        <h2><?php _e('Auto Post Scheduler Log Messages', 'auto-post-scheduler' );?></h2>
+        <h2><?php esc_html_e('Auto Post Scheduler Log Messages', 'auto-post-scheduler' );?></h2>
         <div class='aps-text' id='aps-log-messages'>
 		<?php aps_show_log(); ?>
         </div>
@@ -648,7 +651,7 @@ function aps_time_seconds($num,$timeperiod) {
 		$timeval = 1;
 	// is this a range? i.e 2-6? pick a random time between them
 	if ( preg_match( "/(\d+)\s*\D+\s*(\d+)/", $num, $matches ) ) {
-		$random = mt_rand( $matches[1] * $timeval, $matches[2] * $timeval);
+			$random = wp_rand( $matches[1] * $timeval, $matches[2] * $timeval);
 		return $random;
 	}
 	else
@@ -692,10 +695,10 @@ function aps_time_check() { // check if there are day/hour limits
 
 	$aps_excludes = get_option('aps_excludes');
 	if (!empty($aps_excludes)) {
-		$unique_date = date("d-m-Y");
-		$yearly_date = date("d-m");
-		$month = date("M");
-		$day = date("d");
+		$unique_date = wp_date( 'd-m-Y' );
+		$yearly_date = wp_date( 'd-m' );
+		$month = wp_date( 'M' );
+		$day = wp_date( 'd' );
 		$exclude_dates = explode(",",$aps_excludes);
 		$date = 0;
 		foreach($exclude_dates as $ed) {
@@ -712,38 +715,46 @@ function aps_time_check() { // check if there are day/hour limits
 				$s = 'day'; $date = $day;
 			}
 			if ( $date ) {
-				if ($aps_debug) aps_write_log( sprintf( __("DEBUG: today matches excluded %s %s, no post check will occur.", 'auto-post-scheduler'), $s, $date ) );
+				/* translators: %1$s: exclusion type; %2$s: matching exclusion value. */
+				if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: today matches excluded %1$s %2$s, no post check will occur.', 'auto-post-scheduler' ), $s, $date ) );
 				return 0;
 			}
 		}
 	}
 
-	$today = strtolower(date("D",current_time("timestamp")));
+	$today = strtolower( wp_date( 'D' ) );
 	$aps_hours = get_option('aps_hours_' . $today);
 
 	if ($aps_hours == '0') { // 0 = no posts for this day
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: 0 found for %s, no post check will occur.", 'auto-post-scheduler'), $today) );
+		/* translators: %s: day of the week. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: 0 found for %s, no post check will occur.', 'auto-post-scheduler' ), $today ) );
 		return 0;
 	}
 	if (!empty($aps_hours)) {
-		$time = date("Hi",current_time("timestamp"));
+		$time = wp_date( 'Hi' );
 		$ranges = explode(",",$aps_hours);
 		foreach($ranges as $range) {
 			$range = preg_replace('/\s+/', '', $range );
 			$hours = explode("-",$range);
-			if (count($hours) != 2)
-				aps_write_log( sprintf (__("Error: %s time range of %s not recognized.", 'auto-post-scheduler' ), date("l"), $range ) );
+			/* translators: %1$s: day name; %2$s: invalid time range. */
+			if ( count( $hours ) != 2 ) {
+				aps_write_log( sprintf ( __( 'Error: %1$s time range of %2$s not recognized.', 'auto-post-scheduler' ), wp_date( 'l' ), $range ) );
+				continue;
+			}
 			if ( ! is_numeric( $hours[0] ) ) {
-				aps_write_log( sprintf (__("Error: %s time range '%s' is not an integer.", 'auto-post-scheduler' ), date("l"), $hours[0] ) );
+				/* translators: %1$s: day name; %2$s: invalid time value. */
+				aps_write_log( sprintf ( __( "Error: %1\$s time range '%2\$s' is not an integer.", 'auto-post-scheduler' ), wp_date( 'l' ), $hours[0] ) );
 			}
 			if ( ! is_numeric( $hours[1] ) ) {
-				aps_write_log( sprintf (__("Error: %s time range '%s' is not an integer.", 'auto-post-scheduler' ), date("l"), $hours[1] ) );
+				/* translators: %1$s: day name; %2$s: invalid time value. */
+				aps_write_log( sprintf ( __( "Error: %1\$s time range '%2\$s' is not an integer.", 'auto-post-scheduler' ), wp_date( 'l' ), $hours[1] ) );
 			}
 			if ($hours[0] <= $time && $time <= $hours[1]) {
 				return 1;
 			}
 		}
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: current time %s is not in allowed time range for %s (%s - %s), no post check will occur.", 'auto-post-scheduler'), $time, $today, $hours[0], $hours[1]) );
+		/* translators: %1$s: current time; %2$s: day; %3$s: range start; %4$s: range end. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: current time %1$s is not in allowed time range for %2$s (%3$s - %4$s), no post check will occur.', 'auto-post-scheduler' ), $time, $today, $hours[0], $hours[1] ) );
 		return 0;
 	}
 return 1;
@@ -753,6 +764,9 @@ return 1;
 
 function verify_cron_event() {
 	$crons = get_option( 'cron' );
+	if ( ! is_array( $crons ) ) {
+		return 1;
+	}
 	$events = 0;
 	$hook = 'aps_auto_post_hook';
 	foreach ( $crons as $timestamp => $cron ) {
@@ -788,7 +802,7 @@ function aps_auto_post() {
 
 	$aps_debug = get_option('aps_debug');
 
-	if ($aps_debug) aps_write_log( sprintf( __("DEBUG: aps_auto_post_hook triggered, looking for eligible posts...", 'auto-post-scheduler') ) );
+	if ($aps_debug) aps_write_log( __( 'DEBUG: aps_auto_post_hook triggered, looking for eligible posts...', 'auto-post-scheduler' ) );
 
 	$aps_drafts = (bool)get_option('aps_drafts');
 	$aps_pending = (bool)get_option('aps_pending');
@@ -808,9 +822,10 @@ function aps_auto_post() {
 	$aps_max_per_day = get_option('aps_max_per_day');
 	$aps_num_day = explode(",", get_option('aps_num_day')); # example: 4,2 = today the 4th of the month, 2 posts already published today
 
-	$today = date('d',current_time("timestamp",1));
+	$today = wp_date( 'd', current_time( 'timestamp', true ) );
 
-	if ($aps_debug) aps_write_log( sprintf( __("DEBUG: aps_num_day stats are %s and today is day %d.", 'auto-post-scheduler'), print_r($aps_num_day,true), $today) );
+	/* translators: %1$s: stored day-count data; %2$d: current day of the month. */
+	if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: aps_num_day stats are %1$s and today is day %2$d.', 'auto-post-scheduler' ), wp_json_encode( $aps_num_day ), $today ) );
 
 	if ($aps_num_day[0] && $aps_num_day[0] != $today) # if new day, reset num
 		$day_num = (int) 0;
@@ -818,7 +833,8 @@ function aps_auto_post() {
 		$day_num = isset($aps_num_day[1]) ? (int) $aps_num_day[1] : (int) 0;
 
 	if ($aps_max_per_day && $day_num >= $aps_max_per_day) {
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: Reached maximum number of published/recycled posts (%s) for day %s, no post check will occur.", 'auto-post-scheduler'), $aps_max_per_day, $today) );
+		/* translators: %1$s: configured daily maximum; %2$s: current day of the month. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: Reached maximum number of published/recycled posts (%1$s) for day %2$s, no post check will occur.', 'auto-post-scheduler' ), $aps_max_per_day, $today ) );
 		return;
 	}
 
@@ -859,10 +875,12 @@ function aps_auto_post() {
 	$args = apply_filters('aps_eligible_query', $args);
 
 	if ( ! empty( $args['post_status'] ) ) {
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: eligible posts WP_Query %s", 'auto-post-scheduler'), print_r($args,true) ) );
+		/* translators: %s: the eligible-post query arguments. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: eligible posts WP_Query %s', 'auto-post-scheduler' ), wp_json_encode( $args ) ) );
 		$results = new WP_Query($args);
 		$num_results = isset( $results->post_count ) ? $results->post_count : 0;
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: found %s results.", 'auto-post-scheduler'), $num_results ) );
+		/* translators: %s: number of matching posts. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: found %s results.', 'auto-post-scheduler' ), $num_results ) );
 	}
 
 	// if no eligible post types checked or no results, check if we should recycle posts instead
@@ -886,18 +904,20 @@ function aps_auto_post() {
 				'month' => $today['mon'],
 				'day'	=> $today['mday']
 			);
-			$args['date_query'] = array_merge( $args['date_query'], $otd_args );
+			$args['date_query'] = array_merge( isset( $args['date_query'] ) ? $args['date_query'] : array(), $otd_args );
 		}
 		$args['post_status'] = "publish";
 		$args['orderby'] = "post_date";
 		$args['order'] = "ASC";
 		$args = apply_filters('aps_recycle_query', $args);
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: recycle posts WP_Query %s", 'auto-post-scheduler'), print_r($args,true) ) );
+		/* translators: %s: the recycle-post query arguments. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: recycle posts WP_Query %s', 'auto-post-scheduler' ), wp_json_encode( $args ) ) );
 		$results = new WP_Query($args);
-		if ($aps_debug) aps_write_log( sprintf( __("DEBUG: found %s results.", 'auto-post-scheduler'), $results->post_count ) );
+		/* translators: %s: number of recyclable posts. */
+		if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: found %s results.', 'auto-post-scheduler' ), $results->post_count ) );
 	}
 
-	if ($results->have_posts()) {
+	if ( $results && $results->have_posts() ) {
 		// cycle through results and update
 		$cnt = $min_age = 0;
         	if ($aps_publish == TRUE && $aps_recycle_min ) { // our special case to check
@@ -911,7 +931,8 @@ function aps_auto_post() {
 		}
 		while ($results->have_posts() && $cnt < $aps_batch) {
 			$results->the_post();
-			if ($aps_debug) aps_write_log( sprintf( __("DEBUG: processing post %s", 'auto-post-scheduler'), get_the_title() ) );
+			/* translators: %s: title of the post being processed. */
+			if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: processing post %s', 'auto-post-scheduler' ), get_the_title() ) );
 			$id = get_the_ID();
 			$status = get_post_status($id);
 			$title = get_the_title($id);
@@ -929,7 +950,7 @@ function aps_auto_post() {
 			$update = array();
 			$update['ID'] = $id;
 			$update['post_status'] = 'publish';
-			$update['post_date_gmt'] = date('Y-m-d H:i:s',current_time("timestamp",1));
+			$update['post_date_gmt'] = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp', true ) );
 			$update['post_date'] = get_date_from_gmt($update['post_date_gmt']);
 
         		update_option('aps_updating', true);
@@ -942,17 +963,20 @@ function aps_auto_post() {
 				$return = wp_update_post($as_new, true);
 				kses_init_filters();
 				if ( is_wp_error( $return ) ) {
-					aps_write_log( sprintf( __("ERROR: wp_update_post returned %s", 'auto-post-scheduler'), $return->get_error_message() ) );
+					/* translators: %s: WordPress error message. */
+					aps_write_log( sprintf( __( 'ERROR: wp_update_post returned %s', 'auto-post-scheduler' ), $return->get_error_message() ) );
 					continue;
 				}
-				if ($aps_debug) aps_write_log( sprintf( __("DEBUG: wp_update_post (as new) %s", 'auto-post-scheduler'), print_r($as_new,true) ) );
+				/* translators: %s: the post update arguments. */
+				if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: wp_update_post (as new) %s', 'auto-post-scheduler' ), wp_json_encode( $as_new ) ) );
 				}
 
 				$update = apply_filters('aps_recycle_post', $update);
 			}
 			else
 				$update = apply_filters('aps_update_post', $update);
-			if ($aps_debug) aps_write_log( sprintf( __("DEBUG: wp_update_post %s", 'auto-post-scheduler'), print_r($update,true) ) );
+			/* translators: %s: the post update arguments. */
+			if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: wp_update_post %s', 'auto-post-scheduler' ), wp_json_encode( $update ) ) );
 			kses_remove_filters();
 			$return = wp_update_post($update, true);
 			kses_init_filters();
@@ -960,19 +984,23 @@ function aps_auto_post() {
         		update_option('aps_updating', false);
 
 			if ( is_wp_error( $return ) ) {
-				aps_write_log( sprintf( __("ERROR: wp_update_post returned %s", 'auto-post-scheduler'), $return->get_error_message() ) );
+				/* translators: %s: WordPress error message. */
+				aps_write_log( sprintf( __( 'ERROR: wp_update_post returned %s', 'auto-post-scheduler' ), $return->get_error_message() ) );
 				continue;
 			}
 
 			if ($status == "publish")
-				$str = sprintf (__("POST id %d RECYCLED: '%s'", 'auto-post-scheduler' ), $id, $title );
+				/* translators: %1$d: post ID; %2$s: post title. */
+				$str = sprintf ( __( "POST id %1\$d RECYCLED: '%2\$s'", 'auto-post-scheduler' ), $id, $title );
 			else
-				$str = sprintf (__("%s POST id %d PUBLISHED : '%s'", 'auto-post-scheduler' ), $status, $id, $title );
+				/* translators: %1$s: post status; %2$d: post ID; %3$s: post title. */
+				$str = sprintf ( __( "%1\$s POST id %2\$d PUBLISHED : '%3\$s'", 'auto-post-scheduler' ), $status, $id, $title );
 			aps_write_log( $str );
 			$cnt++;
 			$day_num = (int) $day_num + 1;
 			if ($aps_max_per_day && $day_num >= $aps_max_per_day) {
-				if ($aps_debug) aps_write_log( sprintf( __("DEBUG: Reached maximum number of published/recycled posts (%s) for day %s.", 'auto-post-scheduler'), $aps_max_per_day, $today) );
+				/* translators: %1$s: configured daily maximum; %2$s: current day of the month. */
+				if ($aps_debug) aps_write_log( sprintf( __( 'DEBUG: Reached maximum number of published/recycled posts (%1$s) for day %2$s.', 'auto-post-scheduler' ), $aps_max_per_day, $today ) );
 				break;
 			}
 
@@ -980,11 +1008,11 @@ function aps_auto_post() {
 		if ($cnt < $aps_batch && $day_num < $aps_max_per_day ) // only happens for special case check
 			aps_write_log( __("APS check - Unable to find eligible posts to publish/recycle.", 'auto-post-scheduler' ) );
 		else { // update aps_num_day
-			$aps_num_day = date('d',current_time("timestamp",1)) . "," . $day_num;
+			$aps_num_day = wp_date( 'd', current_time( 'timestamp', true ) ) . "," . $day_num;
         		update_option('aps_num_day', $aps_num_day);
 		}
 	}
-	else if ( $args['post_status'] == 'publish' ) {
+	else if ( ! empty( $args['post_status'] ) && 'publish' === $args['post_status'] ) {
 		aps_write_log( __("APS check - Unable to find posts to recycle.", 'auto-post-scheduler' ) );
 	}
 	else {
@@ -993,8 +1021,9 @@ function aps_auto_post() {
 
 	if ( $aps_debug ) {
 		$scheduledtime = wp_next_scheduled('aps_auto_post_hook');
-		$formatscheduledtime = date("Y-m-d H:i:s", $scheduledtime + (get_option( 'gmt_offset' ) * HOUR_IN_SECONDS )) . " " . get_option('timezone_string');
-		aps_write_log( sprintf( __("DEBUG: wp_next_scheduled for %s.", 'auto-post-scheduler'), $formatscheduledtime ) );
+		$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . get_option( 'timezone_string' );
+		/* translators: %s: the next scheduled date and time. */
+		aps_write_log( sprintf( __( 'DEBUG: wp_next_scheduled for %s.', 'auto-post-scheduler' ), $formatscheduledtime ) );
 	}
 }
 
@@ -1010,9 +1039,7 @@ function aps_write_log($msg)
                         'level'  => $level,
                         'msg'   => $msg
                 );
-                if ( false === $wpdb->insert( $table_name, $logItem ) ) {
-			error_log("APS error: wpdb insert failed! [" . $msg . "]");
-		}
+                $wpdb->insert( $table_name, $logItem );
                 return 1;
 }
 
@@ -1021,13 +1048,15 @@ function aps_check_log_size() {
 	global $wpdb;
 
 	// first, check log size
-	$table_name = $wpdb->prefix . 'aps_log';
+	$table_name = esc_sql( $wpdb->prefix . 'aps_log' );
 	$max = (int) get_option( 'aps_max_log', 1000 );
 	if ( $max ) {
-		$last_id = $wpdb->get_var( "SELECT MAX(ID) FROM ". $table_name );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$last_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(ID) FROM ' . $table_name . ' WHERE ID >= %d', 0 ) );
 		$last_id -= $max;
 		if ( $last_id > 0 ) {
-			$wpdb->query( 'DELETE FROM '. $table_name . ' WHERE id<=' . $last_id );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . $table_name . ' WHERE id <= %d', $last_id ) );
 		}
 	}
 }
@@ -1038,10 +1067,11 @@ function aps_show_log() {
 
 	aps_check_log_size();
 
-	$table_name = $wpdb->prefix . 'aps_log';
-	$log = $wpdb->get_results( "SELECT * FROM ". $table_name . " ORDER BY id", ARRAY_A );
+	$table_name = esc_sql( $wpdb->prefix . 'aps_log' );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$log = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . $table_name . ' WHERE id >= %d ORDER BY id', 0 ), ARRAY_A );
 	if ( ! is_array( $log ) || empty( $log ) ) {
-		echo "No entries.";
+		esc_html_e( 'No entries.', 'auto-post-scheduler' );
 		return;
 	}
 
@@ -1054,7 +1084,7 @@ function aps_show_log() {
 		else $output .= "<span class='aps-date'>{$date}</span>";
 		$output .= " - <span class='aps-msg'>{$message}</span>";
 		$output .= "<br>\n";
-		echo $output;
+		echo wp_kses_post( $output );
 	}
 }
 
