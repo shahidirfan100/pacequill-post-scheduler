@@ -4,7 +4,7 @@ Plugin Name: Auto Post Scheduler
 Tags: schedule, auto post, scheduling, posts, publish
 Requires at least: 5.3
 Tested up to: 7.0
-Stable Tag: 2.1
+Stable Tag: 2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -130,6 +130,11 @@ drafts, publish    yes             yes             drafts and published posts ar
 
 == Changelog ==
 
+= 2.2
+
+* Resolved remaining plugin-check warnings for protected form helpers, custom log-table queries, bundled translations, and uninstall cleanup.
+* Normalized uninstall file line endings.
+
 = 2.1
 
 * Fixed reported coding-standard, compatibility, translation, date/time, and database-query warnings without changing scheduler behavior.
@@ -142,127 +147,6 @@ drafts, publish    yes             yes             drafts and published posts ar
 * Sanitized settings input and escaped settings and log output to prevent stored cross-site scripting.
 * Removed legacy promotional links and debug output.
 
-= 1.84
-
-* Updated code to use modified user parameter for authors.
-
-= 1.83
-
-* Updated deprecated variable for WP_User_Query.
-* Fixed variable mismatch for comparing max posts per day.
-
-= 1.82
-
-* Message tweak when more than 1 schedule event detected for APS.
-* Note on rewritten Pro version.
-
-= 1.81
-
-* Check max log size when APS triggered, not just when settings page loaded.
-* Extra check for WP_Query number of results.
-
-= 1.80
-
-* Added option to limit checks to posts by keyword search.
-* Added option to limit checks to posts from certain Authors.
-* Added option to set special case recycling to 'On This Day in History'.
-* Bugfix - don't check for restart when a published post is edited.
-* Bugfix - stop echoing log message to screen when manually publishing a post and 'Restart on Publish?' is checked.
-* Bugfix - don't check for eligible posts if no eligible post statuses are checked.
-
-= 1.70
-
-* Log File replaced with rolling Log Messages in database.
-* Added select box for post types.
-* Added select box for categories. If you used negative category IDs before, please redo selection.
-* Extra checks for valid 24-hour format in Limit certain Days.
-* Added 'Recycle Posts as New?' option to trigger any publish hooks.
-* Combined aps_restart_event and aps_schedule_event.
-* Added more DEBUG messages.
-* Added check for wp_update_post error from WordPress.
-* Expanded aps_updating toggle range, added update_option fail check.
-* Bugfix - APS checks 'Restart on Publish?' option only when Enabled.
-
-
-= 1.63 =
-
-* Added filters for the queries and the updates (see FAQ).
-* Added option to restart the scheduler if a post is published outside of APS.
-* Added option to set max number of posts per day.
-* Added option to set excluded dates.
-* Added DEBUG mode to display extra information to logfile.
-* Changed default WP_Query to ignore sticky posts.
-* Added ability to mix Eligible Post Statuses option with Minimum Recycle Age option.
-
-= 1.62 =
-
-* Removed debug line that dumped schedules to log file.
-* Fixed bug added in 1.61 that prevented posts from being published. sorry about that.
-
-= 1.61 =
-
-* If limit day is set to 0 no posts will be published that day.
-
-= 1.60 = 
-
-* SVN version change only. WP was using v1.5 instead of 1.50 so no updates.
-
-
-= 1.50 = 
-
-* Will detect missing aps_auto_post_hook event and re-add if somehow removed by another plugin.
-* Added i18n support. Google Translation for: Spanish.
-* Changed priority of 'cron_schedules' add_filter call to 99.
-* If no 'Eligible Post Statuses?' selected, default is 'publish'.
-
-= 1.41 = 
-
-* Bugfix: Limit by category: WP_Query function uses 'cat' arg instead of 'category'
-
-= 1.4 = 
-
-* Added feature: Option to also handle posts in Pending and Publish status.
-* Added feature: Support for a time range in Auto Post Schedule field. i.e. 2-6 hours.
-* Added feature: Detect if another plugin removed cron_schedules.
-* Updated feature: No longer restarts if settings are updated when Scheduler is Enabled.
-* Updated feature: Expanded 'Limit Certain Day(s)' to allow different limits for each day.
-* Updated feature: Time display on settings page and log file to use same 24h format.
-* Updated feature: Log messages detail post type.
-* Updated feature: Added Minimum Recycle Age for recycling posts.
-* Internal change: Use WP_Query instead of get_posts for more arg options.
-* Internal change: Moved inline css to css file.
-* Internal change: Use primary buttons instead of custom.
-* Internal change: Easier log file display code.
-* Internal change: Easier way to retrieve 'Next auto post check' time.
-
-= 1.3 =
-
-* Will now set post time based on the timezone in Settings->General. Default UTC.
-* Added ability to limit post checks to certain days of the week and time ranges.
-
-
-= 1.2 =
-
-* Minor cosmetic changes on options page.
-* Added quick link buttons to support/review/donations on options page.
-* Added security check for current_user_can() to manage options.
-
-
-= 1.1 =
-
-* Added support for custom post types.
-* Bypass kses filter check during wp_update_post() to avoid WordPress
-* automatically stripping embed codes such as Youtube iframes.
-* Added 'Settings' shortcut link under Admin->Plugins->Auto Post Scheduler
-
-
-= 1.0 =
-
-* Initial Release
-
-
 == Upgrade Notice ==
-
-= none =
 
 

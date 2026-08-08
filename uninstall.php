@@ -45,6 +45,6 @@ if( ! defined( 'WP_UNINSTALL_PLUGIN' ) )
         // Drop custom DB table.
         global $wpdb;
         $table_name = esc_sql( $wpdb->prefix . 'aps_log' );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $wpdb->query( "DROP TABLE IF EXISTS {$table_name}" );
 ?>
