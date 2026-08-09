@@ -2,15 +2,15 @@
 /**
  * Plugin Name: Auto Post Scheduler
  * Description: Publishes posts or recycles old posts at specified time intervals automatically.
- * Version: 2.2
- * Released: August 8, 2026
+ * Version: 2.3
+ * Released: August 9, 2026
  * Author: Shahid Irfan
  * License: GPL2
  * Text Domain: auto-post-scheduler
  * Domain Path: /lang
  **/
 
-define('AUTOPOSTSCHEDULER_VERSION', '2.2');
+define('AUTOPOSTSCHEDULER_VERSION', '2.3');
 define('AUTOPOSTSCHEDULER_DB_VERSION', '1.0');
 
 defined('ABSPATH') or die ("Oops! This is a WordPress plugin and should not be called directly.\n");
@@ -27,12 +27,14 @@ add_action('aps_auto_post_hook', 'aps_auto_post');
 
 function aps_admin_init() {
 	wp_register_style( 'apsStyleSheet', plugins_url('auto-post-scheduler.css', __FILE__), array(), AUTOPOSTSCHEDULER_VERSION );
+	wp_register_script( 'apsAdminScript', plugins_url('auto-post-scheduler.js', __FILE__), array(), AUTOPOSTSCHEDULER_VERSION, true );
 }
 
 function aps_add_options() {
         if (function_exists('add_options_page')) {
                 $page = add_options_page(__('Auto Post Scheduler Options', 'auto-post-scheduler' ), __('Auto Post Scheduler', 'auto-post-scheduler' ), 'manage_options', 'auto-post-scheduler', 'aps_options_page');
 		add_action( 'admin_print_styles-' . $page, 'aps_options_styles' );
+		add_action( 'admin_print_scripts-' . $page, 'aps_options_scripts' );
         }
 }
 
@@ -83,6 +85,10 @@ function aps_db_install() {
 
 function aps_options_styles() {
 	wp_enqueue_style('apsStyleSheet');
+}
+
+function aps_options_scripts() {
+	wp_enqueue_script('apsAdminScript');
 }
 
 function aps_activation() {

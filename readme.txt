@@ -4,7 +4,7 @@ Plugin Name: Auto Post Scheduler
 Tags: schedule, auto post, scheduling, posts, publish
 Requires at least: 5.3
 Tested up to: 7.0
-Stable Tag: 2.2
+Stable Tag: 2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,6 +129,11 @@ drafts, publish    yes             yes             drafts and published posts ar
 
 
 == Changelog ==
+
+= 2.3
+
+* Redesigned the admin settings screen with a cleaner status panel, clearer visual grouping, responsive controls, sticky actions, and a more readable activity log.
+* Added admin-only CSS and JavaScript enhancements without changing scheduler behavior or settings actions.
 
 = 2.2
 
