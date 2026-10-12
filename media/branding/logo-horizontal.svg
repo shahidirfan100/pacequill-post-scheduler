@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="256" viewBox="0 0 1300 256" role="img" aria-label="PaceQuill Post Scheduler"><g>
+
+<rect width="256" height="256" rx="48" fill="#17352f"/>
+<path d="M177 71a78 78 0 1 0 20 92" fill="none" stroke="#f7f5ee" stroke-width="14" stroke-linecap="round"/>
+<path d="M202 49c-46-1-82 23-88 69l22 12c41-11 60-39 66-81Z" fill="#cf9639"/>
+<path d="m99 155 72-70" fill="none" stroke="#f7f5ee" stroke-width="10" stroke-linecap="round"/>
+<path d="m128 131 28 16" fill="none" stroke="#f7f5ee" stroke-width="10" stroke-linecap="round"/>
+</g><text x="304" y="113" fill="#17352f" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="78">PaceQuill</text><text x="307" y="190" fill="#17352f" font-family="Segoe UI,Arial,sans-serif" font-weight="400" font-size="64">Post Scheduler</text></svg>

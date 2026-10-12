@@ -1,157 +1,105 @@
-=== Auto Post Scheduler ===
-Contributors: Shahid Irfan
-Plugin Name: Auto Post Scheduler
-Tags: schedule, auto post, scheduling, posts, publish
+=== PaceQuill Post Scheduler ===
+Contributors: shahidirfan100
+Tags: scheduling, posts, publish, recycle, scheduler
 Requires at least: 5.3
-Tested up to: 7.0
-Stable Tag: 2.3
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable Tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-This plugin will schedule 'auto post checks' to publish new posts and/or recycle old posts automatically.
-
+Publish eligible posts and recycle older content at your chosen intervals, with publishing rules and a local activity log.
 
 == Description ==
 
-Use the Auto Post Scheduler to publish new posts and/or recycle old posts, automatically! No need to schedule post times individually, and recycling old posts keeps your site looking fresh. 
+PaceQuill Post Scheduler publishes eligible posts automatically through WordPress scheduled tasks. Choose an interval, set publishing rules, and enable the scheduler. You can also recycle older published posts.
 
-Especially useful when importing a large number of posts, you can 
-have the Auto Post Scheduler publish them at whatever frequency you choose.
+* Fixed or random publishing intervals and a start delay.
+* Post types, categories, authors, and keyword filters.
+* Allowed hours for each weekday and excluded dates.
+* Draft, pending, and published post eligibility, with optional random selection.
+* Recycling rules, minimum post age, and matching calendar dates.
+* Batch sizes, daily publishing limits, and restarting the interval after manual publication.
+* A local activity log with a configurable entry limit and debug messages.
+
+The dashboard uses the PaceQuill quill-and-clock logo and a forest-green palette. All settings remain on one page, with links to status, settings, and the activity log.
 
 == Installation ==
 
-1. Install the plugin through WordPress admin or upload the `Auto Post
-Scheduler` directory to the `/wp-content/plugins/` directory
-2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Visit `Settings -> Auto Post Scheduler` to set options and Enable the scheduler.
-
+1. Upload the `pacequill-post-scheduler` folder to `/wp-content/plugins/`, or install the ZIP through Plugins -> Add New.
+2. Activate PaceQuill Post Scheduler.
+3. Open Settings -> PaceQuill Post Scheduler, review the options, and enable scheduling when ready.
 
 == Frequently Asked Questions ==
 
-= Why don't the auto post checks trigger? Nothing is happening. =
+= How do I migrate from Auto Post Scheduler or Steady Post Scheduler? =
 
-1. Auto Post Scheduler hooks into the WordPress WP-Cron for scheduling. These cron events are typically only checked when a visitor loads any WordPress page on the site. If there are no visitors, there can be no cron checks and therefore no site. If there are no visitors, there can be no cron checks and therefore no
-auto post checks.
+Back up your site and leave the old plugin installed while activating PaceQuill. It automatically imports settings and logs from Auto Post Scheduler, Steady Post Scheduler 1.0.0, and Steady Post Scheduler 1.0.1. No manual table renaming is needed.
 
-2. If you are using .htaccess to allow,deny by IP, make sure to allow the IP of your WordPress site itself as the wp-cron uses that IP address.
+Existing PaceQuill values are preserved. If both legacy settings formats exist, Steady's independent sps_* values take priority and missing values are filled from aps_*. Both log tables are merged. Exact entries already copied by Steady are imported once; different entries with overlapping IDs are retained with independent PaceQuill IDs. Execution locks and old migration flags are not copied.
 
-= Error: aps_auto_hook not scheduled, likely another plugin misuse of cron_schedules =
+Old site-level plugins are silently deactivated and both old scheduled tasks are removed. Enabled scheduling keeps its next check time where available; disabled scheduling remains disabled. If you manually deactivated an old plugin, it may already have saved a disabled status. Review the imported status before enabling scheduling.
 
-This happens when another plugin incorrectly replaces cron_schedules with their own schedules instead of correctly adding to existing schedules, so the other plugin actually removes our aps_auto_hook. Other plugin code needs to be fixed.
+Wait for the migration-complete notice under Settings -> PaceQuill Post Scheduler before deleting the old plugins. Uninstalling old plugins after completion cannot remove PaceQuill's independent copied data. Source data is retained until you uninstall its old plugin.
 
-= How do I turn off WP_Cron and use server cron jobs instead? =
+A failed import pauses PaceQuill and retries on a later request. Do not re-enable an old scheduler during migration. On multisite, deactivate network-active predecessors through Network Admin first. Import runs separately when each site loads; activate PaceQuill per site and review each site's notice. Uninstall cleanup is scoped to the current site.
 
-WordPress calls WP-Cron on every page load to check for scheduled events. If you have a high traffic site, you might want to use caching or set cron checks on a server schedule instead to save on resources.
+= Why has the scheduler not published anything? =
 
-To do this:
+WP-Cron normally runs when visitors load your site. Low traffic can delay checks. Review the enabled status, next check, eligibility rules, weekday hours, excluded dates, and activity log. Your rules may exclude all available posts.
 
-1. Make sure Auto Post Scheduler is enabled.
-2. Edit /wp-config.php and add the line
-`define('DISABLE_WP_CRON', true);`
-3. From the server command line, edit your cron with 'crontab -e' and add the line
-`*/5 * * * * wget -q -O -"http://www.mydomain.com/wp-cron.php?doing_wp_cron='date +\%s'" > /dev/null2>&1`
+= Can I use a server cron job? =
 
-and change 'mydomain' to your site domain.
+Yes. Configure your host's scheduler to request your site's wp-cron.php regularly. Only disable WordPress's normal cron triggering after confirming that your server task works. PaceQuill continues to use the WordPress scheduled task API.
 
-This crontab entry will call wp_cron every 5 minutes.
+= Why does the dashboard report a missing scheduled task? =
 
-= When using WP Super Cache the Home/Front page isn't updated when APS publishes a post or recycles an old post. Why is that? =
+Another plugin may have replaced cron_schedules instead of adding its own schedule. PaceQuill attempts to restore its task when scheduling is enabled and migration is complete. Check the log and your site's cron configuration if the warning persists.
 
-As far as I know, WP Super Cache must not hook into when a post status has changed. User MassimoD reports "Quick Cache does, W3Total Cache does, Hyper Cache does, Gator Cache does. Only WP Super Cache doesn't."
+= How do eligibility and recycling interact? =
 
+PaceQuill first selects posts matching your eligibility rules. If no eligible posts are found and recycling is enabled, it looks for published posts matching the recycling rules. Selecting published posts as eligible can make the separate recycling fallback unnecessary. Random selection changes the selection order.
 
-= Does this plugin have any callable filters? =
+= Will a cache clear when a post is published or recycled? =
 
-Yes! In case you think of something that is not covered in the plugin settings, here are the available filter hooks:
+PaceQuill uses WordPress post updates. Cache invalidation depends on your cache plugin or host. If an updated post is not visible, check that system's post-update behavior.
 
-* <strong>aps_eligible_query</strong> - passed value is the array that will be used by WP_Query to find eligible posts. Any changes will also apply to aps_recycle_query as well.
-* <strong>aps_recycle_query</strong> - passed value is the array that will be used by WP_Query to find recyclable posts if there are no eligible posts found.
-* <strong>aps_update_post</strong> - passed value is the array that will be used by wp_update_post when publishing a draft or pending post.
-* <strong>aps_recycle_post</strong> - passed value is the array that will be used by wp_update_post when recycling a published post.
+= Are existing custom filters supported? =
 
-Example Usage #1: I only want to publish or recycle posts that have the tag 'featured'.
+Historical aps_* filters remain as compatibility aliases and run before the corresponding pacequill_* filter. New integrations should use:
 
-Add this code snippet to your theme's functions.php file or equivalent.
+* `pacequill_eligible_query`: WP_Query arguments for eligible posts.
+* `pacequill_recycle_query`: WP_Query arguments for recycling.
+* `pacequill_update_post`: the post update when publishing an eligible post.
+* `pacequill_recycle_post`: the post update when recycling a published post.
+* `pacequill_get_users_args`: the author-selector user query.
+* `pacequill_get_users_max`: the author-selector result limit.
 
-`function my_aps_eligible_change($args) {
-        $args['tag'] = 'featured';
-        return $args;
-}
-add_filter( 'aps_eligible_query', 'my_aps_eligible_change' );`
-
-
-Example Usage #2: I want to add a post meta field when a post has been recycled.
-
-Add this code snippet to your theme's functions.php file or equivalent.
-
-`function my_aps_recycle_post($args) {
-        $postID = $args['ID'];
-        add_post_meta( $postID, 'aps_recycled', 1, true ) || update_post_meta( $postID, 'aps_recycled', 1 );
-        return $args;
-}
-add_filter( 'aps_recycle_post', 'my_aps_recycle_post' );`
-
-
-= I'm a little confused between Eligible Posts and Recycle Mode. Can you elaborate how it works? =
-
-Hopefully this table will help. Hopefully.
-
-`
-Eligible Posts?    Pick Random?    Recycle Posts?  RESULTS over multiple auto post checks
-
-drafts             no              no              drafts ordered by date and published. 
-                                                   if no drafts nothing happens.
-
-drafts             yes             no              drafts picked randomly and published. 
-                                                   if no drafts nothing happens.
-
-drafts             no              yes             drafts ordered by date and published. 
-                                                   if no drafts then published posts ordered by date and recycled.
-
-drafts             yes             yes             drafts ordered randomly and published. 
-                                                   if no drafts then published posts ordered by date and recycled.
-
-drafts, publish    no              no              drafts and published posts are ordered by date and either published or recycled.
-
-drafts, publish    yes             no              drafts and published posts are ordered randomly and either published or recycled.
-
-drafts, publish    no              yes             drafts and published posts are ordered by date and either published or recycled. 
-                                                   Recycle Posts does not apply since there are always eligible posts.
-
-drafts, publish    yes             yes             drafts and published posts are ordered randomly and either published or recycled. 
-                                                   Recycle Posts does not apply since there are always eligible posts.
-`
-
+Custom code directly accessing legacy functions, options, tables, or task names must be updated. PaceQuill uses the pacequill_ prefix, the site-prefixed pacequill_log table, and the pacequill_auto_post_hook task. Log IDs are internal identifiers and may change during import.
 
 == Screenshots ==
 
-1. The admin options.
+1. The PaceQuill dashboard with scheduler status, publishing intervals, and post selection settings.
+2. Post eligibility, recycling rules, publishing limits, and the activity log.
+3. The same settings dashboard on a mobile viewport.
 
+== Privacy ==
+
+PaceQuill does not send scheduler data to external services or load remote fonts. Settings and logs are stored in your WordPress database. Logs can contain titles of published or recycled posts. Clearing the log removes its entries; uninstalling PaceQuill removes its current site's settings and log. Legacy data is left to the old plugin's uninstall routine.
+
+== Credits ==
+
+Derived from Auto Post Scheduler by johnh10. Rebranding and maintenance by Shahid Irfan. Distributed under the GNU General Public License, version 2 or later.
 
 == Changelog ==
 
-= 2.3
-
-* Redesigned the admin settings screen with a cleaner status panel, clearer visual grouping, responsive controls, sticky actions, and a more readable activity log.
-* Added admin-only CSS and JavaScript enhancements without changing scheduler behavior or settings actions.
-
-= 2.2
-
-* Resolved remaining plugin-check warnings for protected form helpers, custom log-table queries, bundled translations, and uninstall cleanup.
-* Normalized uninstall file line endings.
-
-= 2.1
-
-* Fixed reported coding-standard, compatibility, translation, date/time, and database-query warnings without changing scheduler behavior.
-* Updated the documented minimum WordPress version and tested version.
-
-= 2.0
-
-* Updated plugin ownership and contributor information to Shahid Irfan.
-* Fixed the `aps_options_page` CSRF vulnerability by adding nonce verification and capability enforcement to all settings actions.
-* Sanitized settings input and escaped settings and log output to prevent stored cross-site scripting.
-* Removed legacy promotional links and debug output.
+= 1.0.2 =
+* Initial PaceQuill Post Scheduler release with a branded, responsive dashboard and new directory artwork.
+* Preserves publishing controls and adds automatic import from both predecessor storage formats.
+* Uses independent PaceQuill settings, logs, functions, and scheduled tasks.
+* Uses WordPress.org language packs without bundled translations or manual text-domain loading.
 
 == Upgrade Notice ==
 
-
+= 1.0.2 =
+Back up your site. Activate PaceQuill while the previous plugin is installed. Wait for migration completion and review the enabled status before deleting old plugins.

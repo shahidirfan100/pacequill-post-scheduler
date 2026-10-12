@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1544" height="500" viewBox="0 0 1544 500" role="img" aria-label="PaceQuill Post Scheduler">
+<rect width="1544" height="500" fill="#f7f5ee"/>
+<path d="M0 0h14v500H0Z" fill="#17352f"/>
+<text x="82" y="182" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="94" fill="#17352f">PaceQuill</text>
+<text x="86" y="267" font-family="Segoe UI,Arial,sans-serif" font-size="62" fill="#17352f">Post Scheduler</text>
+<path d="M88 307h82" stroke="#cf9639" stroke-width="7"/>
+<text x="86" y="374" font-family="Segoe UI,Arial,sans-serif" font-size="30" fill="#52625d">Publish new posts. Recycle older content.</text>
+<g transform="translate(1094 90) scale(1.25)">
+
+<rect width="256" height="256" rx="48" fill="#17352f"/>
+<path d="M177 71a78 78 0 1 0 20 92" fill="none" stroke="#f7f5ee" stroke-width="14" stroke-linecap="round"/>
+<path d="M202 49c-46-1-82 23-88 69l22 12c41-11 60-39 66-81Z" fill="#cf9639"/>
+<path d="m99 155 72-70" fill="none" stroke="#f7f5ee" stroke-width="10" stroke-linecap="round"/>
+<path d="m128 131 28 16" fill="none" stroke="#f7f5ee" stroke-width="10" stroke-linecap="round"/>
+</g>
+</svg>

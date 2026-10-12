@@ -1,0 +1,7 @@
+* -text
+*.php diff
+*.css diff
+*.js diff
+*.md diff
+*.txt diff
+*.svg diff
