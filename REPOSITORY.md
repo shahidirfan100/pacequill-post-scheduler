@@ -1,6 +1,6 @@
 # PaceQuill Post Scheduler
 
-The plugin source at the repository root is version 1.0.2.
+The plugin source at the repository root is version 1.0.3. Download the current installable ZIP from the WordPress CI workflow artifacts. The files below are the archived 1.0.2 distributions.
 
 ## Downloads
 

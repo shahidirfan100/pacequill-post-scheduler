@@ -4,7 +4,7 @@ Tags: scheduling, posts, publish, recycle, scheduler
 Requires at least: 5.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable Tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,8 +21,6 @@ PaceQuill Post Scheduler publishes eligible posts automatically through WordPres
 * Recycling rules, minimum post age, and matching calendar dates.
 * Batch sizes, daily publishing limits, and restarting the interval after manual publication.
 * A local activity log with a configurable entry limit and debug messages.
-
-The dashboard uses the PaceQuill quill-and-clock logo and a forest-green palette. All settings remain on one page, with links to status, settings, and the activity log.
 
 == Installation ==
 
@@ -54,7 +52,13 @@ Yes. Configure your host's scheduler to request your site's wp-cron.php regularl
 
 = Why does the dashboard report a missing scheduled task? =
 
-Another plugin may have replaced cron_schedules instead of adding its own schedule. PaceQuill attempts to restore its task when scheduling is enabled and migration is complete. Check the log and your site's cron configuration if the warning persists.
+PaceQuill attempts to restore a missing check when WordPress loads, including when a server cron job runs wp-cron.php. Scheduling must be enabled and migration complete. If the status still shows no check, review the activity log and confirm that WP-Cron is running.
+
+= Will PaceQuill publish my imported drafts? =
+
+Yes. Select the imported posts' type and enable Drafts under Eligible Post Statuses. Use Save and enable scheduling to apply your settings and start the scheduler. Check any category, author, keyword, or time restrictions if the imported drafts remain unpublished.
+
+Posts scheduled in the WordPress editor follow their own WordPress publication date.
 
 = How do eligibility and recycling interact? =
 
@@ -92,6 +96,12 @@ PaceQuill does not send scheduler data to external services or load remote fonts
 Derived from Auto Post Scheduler by johnh10. Rebranding and maintenance by Shahid Irfan. Distributed under the GNU General Public License, version 2 or later.
 
 == Changelog ==
+
+= 1.0.3 =
+* Restore missing PaceQuill checks during WordPress startup, including server cron, and preserve the next due time when updating.
+* Save pending settings when enabling scheduling. Apply changed publishing intervals immediately and restart the interval on first publication of selected custom post types.
+* Honor site-local weekday hours, excluded dates, and daily limits when a run publishes fewer posts than the batch size.
+* Apply recycling age and anniversary rules in the site's timezone and avoid loading every published post into memory.
 
 = 1.0.2 =
 * Initial PaceQuill Post Scheduler release with a branded, responsive dashboard and new directory artwork.

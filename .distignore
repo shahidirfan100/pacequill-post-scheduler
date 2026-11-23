@@ -1,0 +1,10 @@
+/.git
+/.github
+/.gitattributes
+/.gitignore
+/.distignore
+/README.md
+/REPOSITORY.md
+/dist
+/media
+/tests

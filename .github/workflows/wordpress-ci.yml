@@ -1,0 +1,122 @@
+name: WordPress CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scheduler:
+    name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wordpress: '5.3.21'
+            php: '7.4'
+          - wordpress: '7.1.5'
+            php: '8.2'
+          - wordpress: '7.1.5'
+            php: '8.4'
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: pacequill_test
+          MARIADB_USER: pacequill
+          MARIADB_PASSWORD: pacequill-test
+          MARIADB_ROOT_PASSWORD: test-root
+        ports:
+          - 3306/tcp
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=15
+    env:
+      WP_CLI_PHP_ARGS: '-d error_reporting=32767'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@fcafdd6392932010c2bd5094439b8e33be2a8a09 # 2.37.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, mbstring
+          coverage: none
+          tools: wp-cli:2.12.0
+
+      - name: Lint and package the plugin
+        run: |
+          find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n 1 php -l
+          node --check pacequill-post-scheduler.js
+
+          version=$(sed -n 's/^ \* Version: //p' pacequill-post-scheduler.php)
+          test -n "$version"
+          test "$version" = "$(sed -n 's/^Stable tag: //p' readme.txt)"
+          grep -Fx "Requires PHP: 7.4" readme.txt
+          grep -Fx "Requires at least: 5.3" readme.txt
+          grep -Fx "= $version =" readme.txt
+
+          mkdir -p "$RUNNER_TEMP/package/pacequill-post-scheduler"
+          rsync -a --exclude-from=.distignore ./ "$RUNNER_TEMP/package/pacequill-post-scheduler/"
+          (
+            cd "$RUNNER_TEMP/package"
+            zip -qr "$RUNNER_TEMP/pacequill-post-scheduler-$version.zip" pacequill-post-scheduler
+          )
+          entries=$(unzip -Z1 "$RUNNER_TEMP/pacequill-post-scheduler-$version.zip")
+          if grep -Eq '/(\.git[^/]*|\.distignore|dist|media|tests)(/|$)' <<< "$entries"; then
+            exit 1
+          fi
+          echo "PLUGIN_ZIP=$RUNNER_TEMP/pacequill-post-scheduler-$version.zip" >> "$GITHUB_ENV"
+          echo "WP_PATH=$RUNNER_TEMP/wordpress" >> "$GITHUB_ENV"
+
+      - name: Install WordPress and activate the ZIP
+        env:
+          WP_VERSION: ${{ matrix.wordpress }}
+          DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+        run: |
+          wp --path="$WP_PATH" core download --version="$WP_VERSION"
+          wp --path="$WP_PATH" config create --dbname=pacequill_test --dbuser=pacequill \
+            --dbpass=pacequill-test --dbhost="127.0.0.1:$DB_PORT" --extra-php <<'PHP'
+          define( 'DISABLE_WP_CRON', true );
+          define( 'WP_DEBUG', true );
+          define( 'WP_DEBUG_LOG', true );
+          PHP
+          wp --path="$WP_PATH" core install --url=http://pacequill.test --title=PaceQuill \
+            --admin_user=qa --admin_password=pacequill-test --admin_email=qa@example.test --skip-email
+          mkdir -p "$WP_PATH/wp-content/mu-plugins"
+          cp tests/fixtures/pacequill-test-types.php "$WP_PATH/wp-content/mu-plugins/"
+          wp --path="$WP_PATH" plugin install "$PLUGIN_ZIP" --activate
+
+      - name: Test WordPress cron and settings
+        run: |
+          wp --path="$WP_PATH" eval-file tests/cron-integration.php
+          if [ -s "$WP_PATH/wp-content/debug.log" ]; then
+            cat "$WP_PATH/wp-content/debug.log"
+            exit 1
+          fi
+
+      - name: Run WordPress Plugin Check
+        if: matrix.php == '8.4'
+        run: |
+          wp --path="$WP_PATH" plugin install plugin-check --activate
+          wp --path="$WP_PATH" plugin check pacequill-post-scheduler \
+            --require="$WP_PATH/wp-content/plugins/plugin-check/cli.php" --ignore-warnings --format=json \
+            | tee "$RUNNER_TEMP/plugin-check.txt"
+          if grep -Eq '"type"[[:space:]]*:[[:space:]]*"ERROR"' "$RUNNER_TEMP/plugin-check.txt"; then
+            exit 1
+          fi
+
+      - name: Verify deactivation and uninstall
+        run: |
+          wp --path="$WP_PATH" plugin deactivate pacequill-post-scheduler
+          wp --path="$WP_PATH" eval 'if ( wp_next_scheduled( "pacequill_auto_post_hook" ) || get_option( "pacequill_enabled" ) ) { exit( 1 ); }'
+          wp --path="$WP_PATH" plugin uninstall pacequill-post-scheduler
+          wp --path="$WP_PATH" eval 'if ( false !== get_option( "pacequill_migration_complete" ) || 3 !== (int) get_option( "aps_batch" ) ) { exit( 1 ); }'
+
+      - name: Upload installable ZIP
+        if: matrix.php == '8.4'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pacequill-post-scheduler
+          path: ${{ env.PLUGIN_ZIP }}
