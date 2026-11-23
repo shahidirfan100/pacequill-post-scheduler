@@ -8,6 +8,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 
 wp_clear_scheduled_hook( 'pacequill_auto_post_hook' );
 delete_option( 'pacequill_migration_complete' );
+delete_option( 'pacequill_migration_notice_pending' );
 delete_option( 'pacequill_migration_error' );
 delete_option( 'pacequill_migration_lock' );
 delete_option( 'pacequill_migration_next' );

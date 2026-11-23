@@ -240,6 +240,76 @@ pacequill_test_expect( '15-16' === get_option( 'pacequill_next' ) && 1 === (int)
 pacequill_test_expect( $next && $next->timestamp >= time() + 14 && $next->timestamp <= time() + 16 && false !== strpos( $settings_output, 'The next check uses the new interval' ), 'Saving an interval change reschedules the next check immediately.' );
 pacequill_test_expect( (string) $contributor === get_option( 'pacequill_authors' ) && false !== strpos( $settings_output, 'value="' . $contributor . '" ' . selected( true, true, false ) ), 'The settings page saves and displays contributor IDs as selectable authors.' );
 
+pacequill_test_settings(
+	array(
+		'authors'        => '',
+		'keyword_search' => 'PaceQuill repeat batch',
+		'batch'          => 5,
+		'next'           => '2-3',
+		'start_delay'    => 0,
+		'max_per_day'    => 0,
+		'num_day'        => '0,0',
+		'debug'          => true,
+	)
+);
+$jobs = array();
+for ( $i = 1; $i <= 11; ++$i ) {
+	$jobs[] = pacequill_test_post( 'draft', 'PaceQuill repeat batch ' . $i, array( 'post_type' => 'job_listing' ) );
+}
+
+pacequill_test_clear_check();
+pacequill_test_expect( pacequill_schedule_event(), 'PaceQuill queues the first check for the five-post batch.' );
+pacequill_test_run_core_cron();
+$statuses = array_map( 'get_post_status', $jobs );
+pacequill_test_expect( 5 === count( array_keys( $statuses, 'publish', true ) ), 'The first check publishes exactly five eligible drafts.' );
+
+$successor = pacequill_test_next();
+pacequill_test_expect( $successor && ! $successor->schedule && $successor->timestamp <= time() + 3, 'PaceQuill queues a successor using the configured interval range.' );
+sleep( max( 0, $successor->timestamp - time() ) + 1 );
+set_transient( 'doing_cron', sprintf( '%.22F', microtime( true ) ) );
+pacequill_test_run_core_cron();
+$next = pacequill_test_next();
+pacequill_test_expect( $next && $successor->timestamp === $next->timestamp && 'draft' === get_post_status( $jobs[5] ), 'An active WordPress cron lock leaves the due check queued without publishing.' );
+
+delete_transient( 'doing_cron' );
+pacequill_test_run_core_cron();
+$statuses = array_map( 'get_post_status', $jobs );
+pacequill_test_expect( 10 === count( array_keys( $statuses, 'publish', true ) ), 'The next server cron run processes the original successor and publishes five additional drafts.' );
+
+pacequill_test_settings( array( 'max_per_day' => 10 ) );
+$successor = pacequill_test_next();
+pacequill_test_expect( $successor && $successor->timestamp <= time() + 3, 'The second batch also queues a successor.' );
+sleep( max( 0, $successor->timestamp - time() ) + 1 );
+pacequill_test_run_core_cron();
+$next = pacequill_test_next();
+pacequill_test_expect( $next && $next->timestamp > $successor->timestamp && 'draft' === get_post_status( $jobs[10] ), 'Reaching the daily cap still advances the queued check.' );
+
+pacequill_test_clear_check();
+$overdue = time() - 23 * MINUTE_IN_SECONDS;
+pacequill_test_expect( wp_schedule_single_event( $overdue, 'pacequill_auto_post_hook' ), 'A delayed server cron check is queued for the settings-page test.' );
+ob_start();
+pacequill_options_page();
+$settings_output = ob_get_clean();
+$next = pacequill_test_next();
+pacequill_test_expect( $next && $next->timestamp === $overdue && false !== strpos( $settings_output, 'The queued PaceQuill check is overdue by' ) && false !== strpos( $settings_output, 'Automatic WP-Cron is disabled.' ), 'The settings page explains the overdue check without moving the event or running it.' );
+pacequill_test_expect( false !== strpos( $settings_output, 'Published or recycled today: 10 of 10.' ), 'The settings page reports the daily count and cap separately.' );
+pacequill_test_expect( false !== strpos( $settings_output, 'PaceQuill cron check started.' ) && false !== strpos( $settings_output, 'PaceQuill skipped publishing because the daily limit of 10 was reached.' ), 'Debug logs distinguish a cron check from a daily-cap skip.' );
+
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+
+function pacequill_test_migration_notice() {
+	ob_start();
+	pacequill_migration_notice();
+	return ob_get_clean();
+}
+
+set_current_screen( 'settings_page_pacequill-post-scheduler' );
+pacequill_test_expect( '' === pacequill_test_migration_notice(), 'A fresh PaceQuill installation shows no migration success notice.' );
+
+update_option( 'pacequill_migration_complete', 'imported', false );
+pacequill_maybe_migrate();
+pacequill_test_expect( '' === pacequill_test_migration_notice(), 'An installation migrated by an earlier PaceQuill release shows no success notice after updating.' );
+
 pacequill_test_clear_check();
 delete_option( 'pacequill_migration_complete' );
 delete_option( 'pacequill_batch' );
@@ -250,5 +320,17 @@ pacequill_maybe_migrate();
 $next = pacequill_test_next();
 pacequill_test_expect( 'imported' === get_option( 'pacequill_migration_complete' ) && 3 === (int) get_option( 'pacequill_batch' ), 'Legacy option values migrate before defaults are added.' );
 pacequill_test_expect( $next && ! $next->schedule && $next->timestamp === $import_time && ! wp_next_scheduled( 'aps_auto_post_hook' ), 'Migration transfers the predecessor due time to PaceQuill.' );
+
+set_current_screen( 'dashboard' );
+pacequill_test_expect( '' === pacequill_test_migration_notice(), 'A new import waits for the PaceQuill settings screen to show its notice.' );
+
+set_current_screen( 'settings_page_pacequill-post-scheduler' );
+wp_set_current_user( $contributor );
+pacequill_test_expect( '' === pacequill_test_migration_notice(), 'A user without permission cannot see or consume the migration notice.' );
+
+wp_set_current_user( $editor->ID );
+pacequill_test_expect( false !== strpos( pacequill_test_migration_notice(), 'Migration complete.' ), 'A new legacy import displays its success notice on the first settings visit.' );
+pacequill_maybe_migrate();
+pacequill_test_expect( '' === pacequill_test_migration_notice() && pacequill_migration_ready(), 'A later request keeps the success notice hidden and preserves completed migration status.' );
 
 WP_CLI::success( 'PaceQuill cron integration completed.' );

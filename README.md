@@ -1,4 +1,4 @@
-# PaceQuill Post Scheduler 1.0.3
+# PaceQuill Post Scheduler 1.0.4
 
 Publish eligible posts and recycle older content at chosen intervals.
 
