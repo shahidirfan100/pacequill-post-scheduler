@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PaceQuill Post Scheduler
  * Description: Publishes posts or recycles old posts at specified time intervals automatically.
- * Version: 1.0.3
+ * Version: 1.0.4
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Shahid Irfan
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define('PACEQUILL_VERSION', '1.0.3');
+define('PACEQUILL_VERSION', '1.0.4');
 define('PACEQUILL_DB_VERSION', '1.0');
 
 require_once __DIR__ . '/includes/migration.php';
@@ -251,6 +251,52 @@ function pacequill_get_post_type_keys( $key ) {
 	return empty( $values ) ? 'post' : implode( ',', array_unique( $values ) );
 }
 
+function pacequill_render_schedule_status() {
+	$now       = time();
+	$next      = wp_next_scheduled( 'pacequill_auto_post_hook' );
+	$timezone  = wp_timezone_string();
+	$published = number_format_i18n( pacequill_daily_count( $now ) );
+	$limit     = max( 0, (int) get_option( 'pacequill_max_per_day', 0 ) );
+
+	/* translators: %s: number of posts published or recycled today. */
+	$daily = sprintf( __( 'Published or recycled today: %s (no daily limit).', 'pacequill-post-scheduler' ), $published );
+	if ( $limit ) {
+		/* translators: %1$s: today's count. %2$s: the daily limit. */
+		$daily = sprintf( __( 'Published or recycled today: %1$s of %2$s.', 'pacequill-post-scheduler' ), $published, number_format_i18n( $limit ) );
+	}
+	?>
+	<div class="pacequill-schedule"><?php esc_html_e( 'Current site time:', 'pacequill-post-scheduler' ); ?></div>
+	<span class="pacequill-time"><?php echo esc_html( wp_date( 'Y-m-d H:i:s', $now ) . ' ' . $timezone ); ?></span>
+	<?php if ( $next ) { ?>
+		<br />
+		<div class="pacequill-schedule"><?php esc_html_e( 'Next auto post check:', 'pacequill-post-scheduler' ); ?></div>
+		<span class="pacequill-time"><?php echo esc_html( wp_date( 'Y-m-d H:i:s', $next ) . ' ' . $timezone ); ?></span>
+	<?php } ?>
+	<p class="pacequill-schedule-detail"><?php echo esc_html( $daily ); ?></p>
+	<?php
+	if ( ! pacequill_migration_ready() ) {
+		return;
+	}
+
+	if ( ! $next ) {
+		$message = __( 'No PaceQuill check is queued.', 'pacequill-post-scheduler' );
+	} elseif ( $now - $next >= 5 * MINUTE_IN_SECONDS ) {
+		/* translators: %s: how long the check has been overdue, such as 10 minutes. */
+		$message = sprintf( __( 'The queued PaceQuill check is overdue by %s.', 'pacequill-post-scheduler' ), human_time_diff( $next, $now ) );
+	} else {
+		return;
+	}
+
+	$hint = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON
+		? __( 'Automatic WP-Cron is disabled. Check that the server cron job runs wp-cron.php for this site and inspect its log.', 'pacequill-post-scheduler' )
+		: __( 'Check WordPress Site Health for errors with scheduled events or loopback requests, and review the PaceQuill activity log.', 'pacequill-post-scheduler' );
+	?>
+	<div class="notice notice-warning inline pacequill-schedule-detail">
+		<p><?php echo esc_html( $message . ' ' . $hint ); ?></p>
+	</div>
+	<?php
+}
+
 function pacequill_options_page() {
 
 	if ( ! current_user_can( 'manage_options' ) ) {
@@ -371,22 +417,9 @@ function pacequill_options_page() {
 		}
 		?></span></h2>
 
-        <?php if (get_option('pacequill_enabled') == TRUE) { 
-	
-                echo "<div class='pacequill-schedule'>" . esc_html__( 'Current site time:', 'pacequill-post-scheduler' ) . "</div>";
-                echo '<span class="pacequill-time">' . esc_html( wp_date( 'Y-m-d H:i:s' ) . " " . wp_timezone_string() ) . '</span>';
-                $scheduledtime = wp_next_scheduled('pacequill_auto_post_hook');
-		if ($scheduledtime) {
-			$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . wp_timezone_string();
-                	echo "<br /><div class='pacequill-schedule'>" . esc_html__( 'Next auto post check:', 'pacequill-post-scheduler' ) . "</div>";
-	                	echo '<span class="pacequill-time">' . esc_html( $formatscheduledtime ) . '</span>';
-		}
-		else {
-			echo "<br />" . esc_html__( 'No check is queued. Check the migration notice, activity log, and WP-Cron configuration.', 'pacequill-post-scheduler' );
-		}
-                echo "<br/>";
-        ?>
-                <input type="submit" name="pacequill_disable_scheduler" value="<?php esc_html_e('Disable scheduling', 'pacequill-post-scheduler' ); ?>" />
+	<?php if ( get_option( 'pacequill_enabled' ) ) { ?>
+		<?php pacequill_render_schedule_status(); ?>
+		<input type="submit" name="pacequill_disable_scheduler" value="<?php esc_attr_e( 'Disable scheduling', 'pacequill-post-scheduler' ); ?>" />
         <?php } else { ?>
                 <input type="submit" name="pacequill_enable_scheduler" value="<?php esc_html_e('Save and enable scheduling', 'pacequill-post-scheduler' ); ?>" />
         <?php } ?>
@@ -619,7 +652,7 @@ function pacequill_options_page() {
         <tr valign="top"><td width="25%" align="right">
                 <strong><?php esc_html_e('Debug Mode?', 'pacequill-post-scheduler' );?></strong>
         </td><td align="left">
-                <input type="checkbox" name="pacequill_debug" value="checkbox" <?php if (get_option('pacequill_debug')) echo "checked='checked'"; ?>/> <?php esc_html_e('Will display extra debug information to the log.', 'pacequill-post-scheduler' );?> 
+                <input type="checkbox" name="pacequill_debug" value="checkbox" <?php checked( pacequill_debug_enabled() ); ?> /> <?php esc_html_e( 'Record cron checks and skipped-run reasons in the activity log.', 'pacequill-post-scheduler' ); ?>
         </td></tr>
 
         </table>
@@ -643,6 +676,11 @@ function pacequill_options_page() {
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+function pacequill_debug_enabled() {
+	$debug = get_option( 'pacequill_debug' );
+	return $debug && 'FALSE' !== $debug;
+}
 
 function pacequill_write_log($msg)
 {

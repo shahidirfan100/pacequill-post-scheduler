@@ -4,7 +4,7 @@ Tags: scheduling, posts, publish, recycle, scheduler
 Requires at least: 5.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,7 +52,7 @@ Yes. Configure your host's scheduler to request your site's wp-cron.php regularl
 
 = Why does the dashboard report a missing scheduled task? =
 
-PaceQuill attempts to restore a missing check when WordPress loads, including when a server cron job runs wp-cron.php. Scheduling must be enabled and migration complete. If the status still shows no check, review the activity log and confirm that WP-Cron is running.
+PaceQuill attempts to restore a missing check when WordPress loads, including when a server cron job runs wp-cron.php. Scheduling must be enabled and migration complete. The status page warns if a queued check is at least five minutes overdue and shows how many posts PaceQuill published or recycled today. Review the activity log for checks skipped because of daily limits, date restrictions, or an unavailable scheduler lock. These details appear when Debug Mode is enabled.
 
 = Will PaceQuill publish my imported drafts? =
 
@@ -96,6 +96,10 @@ PaceQuill does not send scheduler data to external services or load remote fonts
 Derived from Auto Post Scheduler by johnh10. Rebranding and maintenance by Shahid Irfan. Distributed under the GNU General Public License, version 2 or later.
 
 == Changelog ==
+
+= 1.0.4 =
+* Show overdue checks and daily usage separately on the settings page.
+* Record cron starts and reasons for skipped checks in Debug Mode.
 
 = 1.0.3 =
 * Restore missing PaceQuill checks during WordPress startup, including server cron, and preserve the next due time when updating.

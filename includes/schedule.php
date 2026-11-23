@@ -135,7 +135,15 @@ function pacequill_heartbeat() {
 }
 
 function pacequill_auto_post() {
-	if ( ! get_option( 'pacequill_enabled' ) || ! pacequill_migration_ready() || ! pacequill_schedule_lock( true ) ) {
+	if ( ! get_option( 'pacequill_enabled' ) || ! pacequill_migration_ready() ) {
+		return;
+	}
+
+	$debug = pacequill_debug_enabled();
+	if ( ! pacequill_schedule_lock( true ) ) {
+		if ( $debug ) {
+			pacequill_write_log( __( 'PaceQuill check skipped: the scheduler lock was unavailable.', 'pacequill-post-scheduler' ) );
+		}
 		return;
 	}
 
@@ -149,11 +157,17 @@ function pacequill_auto_post() {
 			return;
 		}
 
+		if ( $debug ) {
+			pacequill_write_log( __( 'PaceQuill cron check started.', 'pacequill-post-scheduler' ) );
+		}
+
 		$allowed = pacequill_time_check( $now );
 		$opening = $allowed ? null : pacequill_next_opening( $now + 1 );
 		pacequill_queue_check( $opening ?? $now + pacequill_check_interval(), $event );
 		if ( $allowed ) {
 			pacequill_publish_batch( $now );
+		} elseif ( $debug ) {
+			pacequill_write_log( __( 'PaceQuill skipped publishing because the current time is outside the allowed dates or hours.', 'pacequill-post-scheduler' ) );
 		}
 		pacequill_check_log_size();
 	} finally {

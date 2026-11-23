@@ -240,6 +240,61 @@ pacequill_test_expect( '15-16' === get_option( 'pacequill_next' ) && 1 === (int)
 pacequill_test_expect( $next && $next->timestamp >= time() + 14 && $next->timestamp <= time() + 16 && false !== strpos( $settings_output, 'The next check uses the new interval' ), 'Saving an interval change reschedules the next check immediately.' );
 pacequill_test_expect( (string) $contributor === get_option( 'pacequill_authors' ) && false !== strpos( $settings_output, 'value="' . $contributor . '" ' . selected( true, true, false ) ), 'The settings page saves and displays contributor IDs as selectable authors.' );
 
+pacequill_test_settings(
+	array(
+		'authors'        => '',
+		'keyword_search' => 'PaceQuill repeat batch',
+		'batch'          => 5,
+		'next'           => '2-3',
+		'start_delay'    => 0,
+		'max_per_day'    => 0,
+		'num_day'        => '0,0',
+		'debug'          => true,
+	)
+);
+$jobs = array();
+for ( $i = 1; $i <= 11; ++$i ) {
+	$jobs[] = pacequill_test_post( 'draft', 'PaceQuill repeat batch ' . $i, array( 'post_type' => 'job_listing' ) );
+}
+
+pacequill_test_clear_check();
+pacequill_test_expect( pacequill_schedule_event(), 'PaceQuill queues the first check for the five-post batch.' );
+pacequill_test_run_core_cron();
+$statuses = array_map( 'get_post_status', $jobs );
+pacequill_test_expect( 5 === count( array_keys( $statuses, 'publish', true ) ), 'The first check publishes exactly five eligible drafts.' );
+
+$successor = pacequill_test_next();
+pacequill_test_expect( $successor && ! $successor->schedule && $successor->timestamp <= time() + 3, 'PaceQuill queues a successor using the configured interval range.' );
+sleep( max( 0, $successor->timestamp - time() ) + 1 );
+set_transient( 'doing_cron', sprintf( '%.22F', microtime( true ) ) );
+pacequill_test_run_core_cron();
+$next = pacequill_test_next();
+pacequill_test_expect( $next && $successor->timestamp === $next->timestamp && 'draft' === get_post_status( $jobs[5] ), 'An active WordPress cron lock leaves the due check queued without publishing.' );
+
+delete_transient( 'doing_cron' );
+pacequill_test_run_core_cron();
+$statuses = array_map( 'get_post_status', $jobs );
+pacequill_test_expect( 10 === count( array_keys( $statuses, 'publish', true ) ), 'The next server cron run processes the original successor and publishes five additional drafts.' );
+
+pacequill_test_settings( array( 'max_per_day' => 10 ) );
+$successor = pacequill_test_next();
+pacequill_test_expect( $successor && $successor->timestamp <= time() + 3, 'The second batch also queues a successor.' );
+sleep( max( 0, $successor->timestamp - time() ) + 1 );
+pacequill_test_run_core_cron();
+$next = pacequill_test_next();
+pacequill_test_expect( $next && $next->timestamp > $successor->timestamp && 'draft' === get_post_status( $jobs[10] ), 'Reaching the daily cap still advances the queued check.' );
+
+pacequill_test_clear_check();
+$overdue = time() - 23 * MINUTE_IN_SECONDS;
+pacequill_test_expect( wp_schedule_single_event( $overdue, 'pacequill_auto_post_hook' ), 'A delayed server cron check is queued for the settings-page test.' );
+ob_start();
+pacequill_options_page();
+$settings_output = ob_get_clean();
+$next = pacequill_test_next();
+pacequill_test_expect( $next && $next->timestamp === $overdue && false !== strpos( $settings_output, 'The queued PaceQuill check is overdue by' ) && false !== strpos( $settings_output, 'Automatic WP-Cron is disabled.' ), 'The settings page explains the overdue check without moving the event or running it.' );
+pacequill_test_expect( false !== strpos( $settings_output, 'Published or recycled today: 10 of 10.' ), 'The settings page reports the daily count and cap separately.' );
+pacequill_test_expect( false !== strpos( $settings_output, 'PaceQuill cron check started.' ) && false !== strpos( $settings_output, 'PaceQuill skipped publishing because the daily limit of 10 was reached.' ), 'Debug logs distinguish a cron check from a daily-cap skip.' );
+
 pacequill_test_clear_check();
 delete_option( 'pacequill_migration_complete' );
 delete_option( 'pacequill_batch' );

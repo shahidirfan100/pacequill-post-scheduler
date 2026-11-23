@@ -136,17 +136,26 @@ function pacequill_query_eligible_posts( $args, $recycle_dates ) {
 	}
 }
 
-function pacequill_publish_batch( $timestamp ) {
-	$today = wp_date( 'Y-m-d', $timestamp );
+function pacequill_daily_count( $timestamp ) {
 	$count = explode( ',', (string) get_option( 'pacequill_num_day', '0,0' ), 2 );
-	// Read the previous release's day-of-month counter during the upgrade.
-	$day_num = ( $today === $count[0] || in_array( $count[0], array( wp_date( 'd', $timestamp ), wp_date( 'j', $timestamp ) ), true ) ) ? max( 0, (int) ( $count[1] ?? 0 ) ) : 0;
+	// Older versions stored a day of the month instead of a full date.
+	$keys = array( wp_date( 'Y-m-d', $timestamp ), wp_date( 'd', $timestamp ), wp_date( 'j', $timestamp ) );
+	return in_array( $count[0], $keys, true ) ? max( 0, (int) ( $count[1] ?? 0 ) ) : 0;
+}
+
+function pacequill_publish_batch( $timestamp ) {
+	$today   = wp_date( 'Y-m-d', $timestamp );
+	$day_num = pacequill_daily_count( $timestamp );
 	$maximum = max( 0, (int) get_option( 'pacequill_max_per_day', 0 ) );
 	$batch   = max( 1, (int) get_option( 'pacequill_batch', 1 ) );
 	if ( $maximum ) {
 		$batch = min( $batch, $maximum - $day_num );
 	}
 	if ( $batch <= 0 ) {
+		if ( pacequill_debug_enabled() ) {
+			/* translators: %s: daily publishing limit. */
+			pacequill_write_log( sprintf( __( 'PaceQuill skipped publishing because the daily limit of %s was reached.', 'pacequill-post-scheduler' ), number_format_i18n( $maximum ) ) );
+		}
 		return;
 	}
 
@@ -178,7 +187,6 @@ function pacequill_publish_batch( $timestamp ) {
 		$args['s'] = $keyword;
 	}
 
-	$debug         = get_option( 'pacequill_debug' );
 	$recycle_dates = pacequill_recycle_date_query( $timestamp );
 	$args          = pacequill_filter( 'eligible_query', $args );
 	$posts         = pacequill_query_eligible_posts( $args, $recycle_dates );
@@ -193,7 +201,7 @@ function pacequill_publish_batch( $timestamp ) {
 		$posts              = $query->posts;
 	}
 
-	if ( $debug && 'FALSE' !== $debug ) {
+	if ( pacequill_debug_enabled() ) {
 		/* translators: %s: JSON-encoded arguments used to query posts. */
 		pacequill_write_log( sprintf( __( 'PaceQuill post selection: %s', 'pacequill-post-scheduler' ), wp_json_encode( $args ) ) );
 	}
