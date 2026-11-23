@@ -200,6 +200,26 @@ pacequill_test_expect( 'publish' === get_post_status( $eligible ) && 'draft' ===
 pacequill_test_expect( $markup === get_post( $eligible )->post_content, 'Publishing preserves existing editor-saved markup.' );
 
 // Exercise the actual settings form handler with its capability and nonce checks.
+$contributor = wp_insert_user( array( 'user_login' => 'pacequill-contributor', 'user_pass' => 'test-contributor', 'display_name' => 'PaceQuill contributor', 'role' => 'contributor' ) );
+pacequill_test_expect( ! is_wp_error( $contributor ), 'A contributor account is available for the author selector.' );
+pacequill_test_settings( array( 'enabled' => false, 'drafts' => false ) );
+pacequill_test_clear_check();
+$_POST = array(
+	'pacequill_enable_scheduler' => 'Enable',
+	'pacequill_nonce'            => wp_create_nonce( 'pacequill_options_page' ),
+	'pacequill_start_delay'      => '25',
+	'pacequill_delay_time'       => 'seconds',
+	'pacequill_drafts'           => 'checkbox',
+	'pacequill_post_types'       => array( 'job_listing' ),
+);
+$_REQUEST = $_POST;
+ob_start();
+pacequill_options_page();
+ob_end_clean();
+$_POST = $_REQUEST = array();
+$next = pacequill_test_next();
+pacequill_test_expect( get_option( 'pacequill_drafts' ) && 'job_listing' === get_option( 'pacequill_post_types' ) && $next && $next->timestamp >= time() + 24, 'Enabling from the settings form saves edited draft eligibility, post type and start delay.' );
+
 $_POST = array(
 	'pacequill_update_options' => 'Update',
 	'pacequill_nonce'          => wp_create_nonce( 'pacequill_options_page' ),
@@ -208,6 +228,7 @@ $_POST = array(
 	'pacequill_batch'          => '0',
 	'pacequill_drafts'         => 'checkbox',
 	'pacequill_post_types'     => array( 'job_listing' ),
+	'pacequill_authors'        => array( $contributor ),
 );
 $_REQUEST = $_POST;
 ob_start();
@@ -217,6 +238,7 @@ $_POST = $_REQUEST = array();
 $next = pacequill_test_next();
 pacequill_test_expect( '15-16' === get_option( 'pacequill_next' ) && 1 === (int) get_option( 'pacequill_batch' ), 'The settings form normalizes an interval range and prevents a zero-sized batch.' );
 pacequill_test_expect( $next && $next->timestamp >= time() + 14 && $next->timestamp <= time() + 16 && false !== strpos( $settings_output, 'The next check uses the new interval' ), 'Saving an interval change reschedules the next check immediately.' );
+pacequill_test_expect( (string) $contributor === get_option( 'pacequill_authors' ) && false !== strpos( $settings_output, 'value="' . $contributor . '" ' . selected( true, true, false ) ), 'The settings page saves and displays contributor IDs as selectable authors.' );
 
 pacequill_test_clear_check();
 delete_option( 'pacequill_migration_complete' );

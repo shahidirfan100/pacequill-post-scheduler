@@ -264,31 +264,18 @@ function pacequill_options_page() {
 		check_admin_referer( 'pacequill_options_page', 'pacequill_nonce' );
 	}
 
-	if ( isset( $_POST['pacequill_enable_scheduler'] ) ) {
+	if ( isset( $_POST['pacequill_disable_scheduler'] ) ) {
 
-                ?><div id="message" class="updated fade"><p><strong><?php
-
-                update_option( 'pacequill_enabled', true );
-		$str = pacequill_schedule_event()
-			? __( 'PaceQuill Post Scheduler enabled.', 'pacequill-post-scheduler' )
-			: __( 'Scheduling was enabled, but the first check could not be queued. Check the migration notice and activity log.', 'pacequill-post-scheduler' );
-                echo esc_html( $str );
-
-		?></strong></p></div><?php
-
-		} elseif ( isset( $_POST['pacequill_disable_scheduler'] ) ) {
-
-                ?><div id="message" class="updated fade"><p><strong><?php
-
-                update_option('pacequill_enabled', FALSE);
-                wp_clear_scheduled_hook('pacequill_auto_post_hook');
-                $str = __("PaceQuill Post Scheduler Disabled!", 'pacequill-post-scheduler' );
-                echo esc_html( $str );
+		update_option( 'pacequill_enabled', false );
+		wp_clear_scheduled_hook( 'pacequill_auto_post_hook' );
+		$str = __( 'PaceQuill Post Scheduler disabled.', 'pacequill-post-scheduler' );
 		pacequill_write_log( $str );
+		?>
+		<div class="notice notice-success"><p><?php echo esc_html( $str ); ?></p></div>
+		<?php
 
-            ?></strong></p></div><?php
-
-        } elseif ( isset( $_POST['pacequill_update_options'] ) ) {
+	} elseif ( isset( $_POST['pacequill_update_options'] ) || isset( $_POST['pacequill_enable_scheduler'] ) ) {
+		$enabling = isset( $_POST['pacequill_enable_scheduler'] );
 
                 ?><div id="message" class="updated fade"><p><strong><?php
 
@@ -329,14 +316,20 @@ function pacequill_options_page() {
                 update_option('pacequill_restart', isset($_POST['pacequill_restart']) ? TRUE : FALSE);
                 update_option('pacequill_max_log', pacequill_get_post_int( 'pacequill_max_log', 1000 ));
 
-		if ( get_option( 'pacequill_enabled' ) && $new_schedule ) {
+		if ( $enabling ) {
+			update_option( 'pacequill_enabled', true );
+			$str = pacequill_schedule_event()
+				? __( 'Options saved and scheduling enabled.', 'pacequill-post-scheduler' )
+				: __( 'Options saved, but the first check could not be queued. Check the migration notice and activity log.', 'pacequill-post-scheduler' );
+			pacequill_write_log( $str );
+		} elseif ( get_option( 'pacequill_enabled' ) && $new_schedule ) {
 			$str = pacequill_schedule_event( true )
 				? __( 'Options saved. The next check uses the new interval.', 'pacequill-post-scheduler' )
 				: __( 'Options saved. The new interval will be used when PaceQuill queues its next check.', 'pacequill-post-scheduler' );
-			echo esc_html( $str );
 		} else {
-			echo esc_html__( 'Options saved.', 'pacequill-post-scheduler' );
+			$str = __( 'Options saved.', 'pacequill-post-scheduler' );
 		}
+		echo esc_html( $str );
 
             ?></strong></p></div><?php
 
@@ -395,7 +388,7 @@ function pacequill_options_page() {
         ?>
                 <input type="submit" name="pacequill_disable_scheduler" value="<?php esc_html_e('Disable scheduling', 'pacequill-post-scheduler' ); ?>" />
         <?php } else { ?>
-                <input type="submit" name="pacequill_enable_scheduler" value="<?php esc_html_e('Enable scheduling', 'pacequill-post-scheduler' ); ?>" />
+                <input type="submit" name="pacequill_enable_scheduler" value="<?php esc_html_e('Save and enable scheduling', 'pacequill-post-scheduler' ); ?>" />
         <?php } ?>
 
 	<h4>
@@ -473,18 +466,24 @@ function pacequill_options_page() {
 		<?php 
 			$pacequill_authors = get_option( 'pacequill_authors', '' ); 
 
-			$roles = array( 'publish_posts' );
-			foreach( wp_roles()->roles as $role_slug => $role ) {
-			    if( ! empty( $role['capabilities']['publish_posts'] ) ) {
-				$roles[] = $role_slug;
+			$roles = array();
+			foreach ( wp_roles()->roles as $role_slug => $role ) {
+				if ( ! empty( $role['capabilities']['edit_posts'] ) || ! empty( $role['capabilities']['publish_posts'] ) ) {
+					$roles[] = $role_slug;
 				}
 			}
-			$args = pacequill_filter( 'get_users_args', array( 'role__in' => $roles, 'fields' => array('id', 'display_name' ) ) );
-
+			$user_limit = max( 0, (int) pacequill_filter( 'get_users_max', 100 ) );
+			$args = pacequill_filter(
+				'get_users_args',
+				array(
+					'role__in' => $roles,
+					'fields'   => array( 'ID', 'display_name' ),
+					'number'   => max( 1, $user_limit ),
+				)
+			);
 			$user_query = new WP_User_Query( $args );
 
-			// if more than 100 users, just show a select box instead
-			if ( $user_query->get_total() > pacequill_filter( 'get_users_max', 100 ) ) { 
+			if ( $user_query->get_total() > $user_limit ) {
 ?>
 					<input name="pacequill_authors" type="text" size="20" value="<?php echo esc_attr( $pacequill_authors ); ?>"/> <?php esc_html_e( 'User IDs separated by commas.', 'pacequill-post-scheduler' ); ?>
 			<?php }
@@ -495,7 +494,8 @@ function pacequill_options_page() {
 			?>
 		<select name="pacequill_authors[]" size="5" multiple class='pacequill-block' >
 		<?php foreach ( $users as $post_user ) { ?>
-			<option value="<?php echo esc_attr( $post_user->ID );?>" <?php echo in_array( (string) $post_user->ID, $pacequill_authors, true ) ? "selected='selected'" : "" ?>><?php echo esc_html( $post_user->display_name ); ?></option>
+			<?php $author_id = (string) ( $post_user->ID ?? $post_user->id ?? '' ); ?>
+			<option value="<?php echo esc_attr( $author_id ); ?>" <?php selected( in_array( $author_id, $pacequill_authors, true ) ); ?>><?php echo esc_html( $post_user->display_name ); ?></option>
 		<?php } ?>
 		</select>
 			<?php } ?>

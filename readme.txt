@@ -56,7 +56,7 @@ PaceQuill attempts to restore a missing check when WordPress loads, including wh
 
 = Will PaceQuill publish my imported drafts? =
 
-Yes. Select the imported posts' type and enable Drafts under Eligible Post Statuses. Save your settings, then enable scheduling. Check any category, author, keyword, or time restrictions if the imported drafts remain unpublished.
+Yes. Select the imported posts' type and enable Drafts under Eligible Post Statuses. Use Save and enable scheduling to apply your settings and start the scheduler. Check any category, author, keyword, or time restrictions if the imported drafts remain unpublished.
 
 Posts scheduled in the WordPress editor follow their own WordPress publication date.
 
@@ -99,7 +99,7 @@ Derived from Auto Post Scheduler by johnh10. Rebranding and maintenance by Shahi
 
 = 1.0.3 =
 * Restore missing PaceQuill checks during WordPress startup, including server cron, and preserve the next due time when updating.
-* Apply changed publishing intervals immediately and restart the interval on first publication of selected custom post types.
+* Save pending settings when enabling scheduling. Apply changed publishing intervals immediately and restart the interval on first publication of selected custom post types.
 * Honor site-local weekday hours, excluded dates, and daily limits when a run publishes fewer posts than the batch size.
 * Apply recycling age and anniversary rules in the site's timezone and avoid loading every published post into memory.
 
