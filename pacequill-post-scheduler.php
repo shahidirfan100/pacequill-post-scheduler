@@ -2,8 +2,7 @@
 /**
  * Plugin Name: PaceQuill Post Scheduler
  * Description: Publishes posts or recycles old posts at specified time intervals automatically.
- * Version: 1.0.2
- * Released: October 12, 2026
+ * Version: 1.0.3
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Shahid Irfan
@@ -17,11 +16,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define('PACEQUILL_VERSION', '1.0.2');
+define('PACEQUILL_VERSION', '1.0.3');
 define('PACEQUILL_DB_VERSION', '1.0');
 
 require_once __DIR__ . '/includes/migration.php';
 require_once __DIR__ . '/includes/compatibility.php';
+require_once __DIR__ . '/includes/schedule.php';
+require_once __DIR__ . '/includes/publishing.php';
 
 register_activation_hook( __FILE__, 'pacequill_activate_with_migration' );
 add_action( 'plugins_loaded', 'pacequill_maybe_migrate', -100 );
@@ -129,7 +130,7 @@ function pacequill_activation() {
 	pacequill_add_default('pacequill_hours_fri', '');
 	pacequill_add_default('pacequill_hours_sat', '');
 	pacequill_add_default('pacequill_hours_sun', '');
-	pacequill_add_default('pacequill_debug', 'FALSE');
+	pacequill_add_default('pacequill_debug', false);
 	pacequill_add_default('pacequill_excludes', '');
 	pacequill_add_default('pacequill_max_per_day', '0');
 	pacequill_add_default('pacequill_num_day', '0,0');
@@ -142,52 +143,6 @@ function pacequill_deactivation() {
         update_option('pacequill_enabled', FALSE);
 }
 
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-function pacequill_schedule_event( $restart = 0 ) {
-	if ( ! pacequill_migration_ready() ) {
-		return;
-	}
-
-	if ( FALSE == get_option('pacequill_enabled') ) {	// PaceQuill is not enabled - do nothing
-		return;
-	}
-	wp_clear_scheduled_hook('pacequill_auto_post_hook');
-	if ( $restart )
-		$timesecs = pacequill_time_seconds(get_option('pacequill_next'),get_option('pacequill_next_time'));
-	else
-		$timesecs = pacequill_time_seconds(get_option('pacequill_start_delay'),get_option('pacequill_delay_time'));
-
-	$timestamp = time() + $timesecs;
-	$schedules = wp_get_schedules();
-
-	if ( ! is_numeric( $timestamp ) || $timestamp <= 0 ) {
-		/* translators: %s: the calculated schedule timestamp. */
-		$str = sprintf( __( 'Timestamp (%s) must be a positive integer.', 'pacequill-post-scheduler' ), $timestamp );
-	}
-	else if ( !isset( $schedules['pacequill_schedule'] ) ) {
-		$str = __("Could not find schedule entry for 'pacequill_schedule'. Another plugin removed this entry with the 'cron_schedules' filter.", 'pacequill-post-scheduler' );
-	}
-	else if ( wp_schedule_event( time() + $timesecs, 'pacequill_schedule', 'pacequill_auto_post_hook' ) !== FALSE ) {
-		if ( $restart )
-			$str = null;
-		else
-			$str = __("PaceQuill Post Scheduler Enabled!", 'pacequill-post-scheduler' );
-	}
-	else {
-		$str = __("wp_schedule_event() failed. Another plugin disallowed this event with the 'schedule_event' filter.", 'pacequill-post-scheduler' );
-	}
-	if ( $str ) pacequill_write_log( $str );
-	$pacequill_debug = get_option('pacequill_debug');
-	if ( $pacequill_debug ) {
-		$scheduledtime = wp_next_scheduled('pacequill_auto_post_hook');
-		$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . get_option( 'timezone_string' );
-		/* translators: %s: the next scheduled date and time. */
-		pacequill_write_log( sprintf( __( 'DEBUG: First wp_next_scheduled for %s.', 'pacequill-post-scheduler' ), $formatscheduledtime ) );
-	}
-	return $str;
-}
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -245,9 +200,11 @@ function pacequill_get_post_int( $key, $default = 0 ) {
  */
 function pacequill_get_post_schedule_value( $key, $default ) {
 	$value = pacequill_get_post_text( $key, $default );
-	$value = preg_replace( '/[^0-9\s-]/', '', $value );
+	if ( ! preg_match( '/^([0-9]+)(?:\s*-\s*([0-9]+))?$/D', $value, $matches ) || (int) $matches[1] < 1 || ( isset( $matches[2] ) && (int) $matches[2] < 1 ) ) {
+		return $default;
+	}
 
-	return '' === trim( $value ) ? $default : trim( $value );
+	return isset( $matches[2] ) ? $matches[1] . '-' . $matches[2] : $matches[1];
 }
 
 /**
@@ -311,8 +268,10 @@ function pacequill_options_page() {
 
                 ?><div id="message" class="updated fade"><p><strong><?php
 
-                update_option('pacequill_enabled', TRUE);
-		$str = pacequill_schedule_event();
+                update_option( 'pacequill_enabled', true );
+		$str = pacequill_schedule_event()
+			? __( 'PaceQuill Post Scheduler enabled.', 'pacequill-post-scheduler' )
+			: __( 'Scheduling was enabled, but the first check could not be queued. Check the migration notice and activity log.', 'pacequill-post-scheduler' );
                 echo esc_html( $str );
 
 		?></strong></p></div><?php
@@ -335,17 +294,10 @@ function pacequill_options_page() {
 
 		$submitted_next = pacequill_get_post_schedule_value( 'pacequill_next', '24' );
 		$submitted_next_time = pacequill_get_post_choice( 'pacequill_next_time', array( 'seconds', 'hours', 'days' ), 'hours' );
+		$new_schedule = $submitted_next !== (string) get_option( 'pacequill_next' )
+			|| $submitted_next_time !== get_option( 'pacequill_next_time' );
 
-		if ( $submitted_next !== (string) get_option( 'pacequill_next' ) )
-			$new_schedule = 1;
-		else if ( $submitted_next_time !== get_option( 'pacequill_next_time' ) )
-			$new_schedule = 1;
-		else
-			$new_schedule = 0;
-
-		$sn = $submitted_next;
-		if ( (int) $sn <= 0 ) $sn = 24;	// if improperly set, put back to default 24
-                update_option('pacequill_next', $sn);
+		update_option( 'pacequill_next', $submitted_next );
 
                 update_option('pacequill_next_time', $submitted_next_time);
                 update_option('pacequill_start_delay', pacequill_get_post_int( 'pacequill_start_delay' ));
@@ -362,7 +314,7 @@ function pacequill_options_page() {
                 update_option('pacequill_recycle_min', pacequill_get_post_int( 'pacequill_recycle_min' ));
                 update_option('pacequill_recycle_min_time', pacequill_get_post_choice( 'pacequill_recycle_min_time', array( 'seconds', 'hours', 'days' ), 'days' ));
                 update_option('pacequill_recycle_onthisday', isset($_POST['pacequill_recycle_onthisday']) ? TRUE : FALSE);
-                update_option('pacequill_batch', pacequill_get_post_int( 'pacequill_batch', 1 ));
+                update_option( 'pacequill_batch', max( 1, pacequill_get_post_int( 'pacequill_batch', 1 ) ) );
                 update_option('pacequill_post_types', pacequill_get_post_type_keys( 'pacequill_post_types' ) );
                 update_option('pacequill_hours_mon', pacequill_get_post_text( 'pacequill_hours_mon' ));
                 update_option('pacequill_hours_tue', pacequill_get_post_text( 'pacequill_hours_tue' ));
@@ -377,13 +329,14 @@ function pacequill_options_page() {
                 update_option('pacequill_restart', isset($_POST['pacequill_restart']) ? TRUE : FALSE);
                 update_option('pacequill_max_log', pacequill_get_post_int( 'pacequill_max_log', 1000 ));
 
-                if (get_option('pacequill_enabled') == TRUE && $new_schedule) {
-                	$str = __( "Options Saved! New Auto Post Schedule time will be used after next auto post check.", 'pacequill-post-scheduler' );
-                	echo esc_html( $str );
-                	pacequill_write_log( $str );
-                }
-		else
-                	echo esc_html__( 'Options Saved!', 'pacequill-post-scheduler' );
+		if ( get_option( 'pacequill_enabled' ) && $new_schedule ) {
+			$str = pacequill_schedule_event( true )
+				? __( 'Options saved. The next check uses the new interval.', 'pacequill-post-scheduler' )
+				: __( 'Options saved. The new interval will be used when PaceQuill queues its next check.', 'pacequill-post-scheduler' );
+			echo esc_html( $str );
+		} else {
+			echo esc_html__( 'Options saved.', 'pacequill-post-scheduler' );
+		}
 
             ?></strong></p></div><?php
 
@@ -403,7 +356,7 @@ function pacequill_options_page() {
         <header class="pacequill-header">
             <img class="pacequill-brand-mark" src="<?php echo esc_url( plugins_url( 'assets/pacequill-mark.svg', __FILE__ ) ); ?>" width="56" height="56" alt="" />
             <div><h1><?php esc_html_e( 'PaceQuill Post Scheduler', 'pacequill-post-scheduler' ); ?></h1>
-            <p><?php esc_html_e( 'Your publishing rhythm, on your terms.', 'pacequill-post-scheduler' ); ?></p></div>
+            <p><?php esc_html_e( 'Automatically publish eligible posts at set intervals.', 'pacequill-post-scheduler' ); ?></p></div>
             <span class="pacequill-version">v<?php echo esc_html( PACEQUILL_VERSION ); ?></span>
         </header>
         <hr class="wp-header-end" />
@@ -417,21 +370,26 @@ function pacequill_options_page() {
         <form method="post" action="<?php echo esc_url( admin_url( 'options-general.php?page=pacequill-post-scheduler' ) ); ?>">
         <?php wp_nonce_field( 'pacequill_options_page', 'pacequill_nonce' ); ?>
 
-        <h2 id="pacequill-status" class="pacequill-status-heading"><?php esc_html_e( 'Current Status:', 'pacequill-post-scheduler' );?> <span><?php echo esc_html( (get_option('pacequill_enabled') == TRUE) ? __('Enabled', 'pacequill-post-scheduler' ) : __('Disabled', 'pacequill-post-scheduler' ) ); ?></span></h2>
+        <h2 id="pacequill-status" class="pacequill-status-heading"><?php esc_html_e( 'Current Status:', 'pacequill-post-scheduler' );?> <span><?php
+		if ( get_option( 'pacequill_enabled' ) ) {
+			echo esc_html( pacequill_migration_ready() ? __( 'Enabled', 'pacequill-post-scheduler' ) : __( 'Paused during migration', 'pacequill-post-scheduler' ) );
+		} else {
+			esc_html_e( 'Disabled', 'pacequill-post-scheduler' );
+		}
+		?></span></h2>
 
         <?php if (get_option('pacequill_enabled') == TRUE) { 
 	
-                echo "<div class='pacequill-schedule'>" . esc_html__( 'Current server time:', 'pacequill-post-scheduler' ) . "</div>";
-                echo '<span class="pacequill-time">' . esc_html( wp_date( 'Y-m-d H:i:s' ) . " " . get_option( 'timezone_string' ) ) . '</span>';
+                echo "<div class='pacequill-schedule'>" . esc_html__( 'Current site time:', 'pacequill-post-scheduler' ) . "</div>";
+                echo '<span class="pacequill-time">' . esc_html( wp_date( 'Y-m-d H:i:s' ) . " " . wp_timezone_string() ) . '</span>';
                 $scheduledtime = wp_next_scheduled('pacequill_auto_post_hook');
 		if ($scheduledtime) {
-                	$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . get_option( 'timezone_string' );
+			$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . wp_timezone_string();
                 	echo "<br /><div class='pacequill-schedule'>" . esc_html__( 'Next auto post check:', 'pacequill-post-scheduler' ) . "</div>";
 	                	echo '<span class="pacequill-time">' . esc_html( $formatscheduledtime ) . '</span>';
 		}
 		else {
-			echo "<br />" . esc_html__( 'Error: pacequill_auto_post_hook not scheduled, likely another plugin misuse of cron_schedules. See FAQ. (Trying to reset...)', 'pacequill-post-scheduler' );
-			echo esc_html( pacequill_schedule_event() );
+			echo "<br />" . esc_html__( 'No check is queued. Check the migration notice, activity log, and WP-Cron configuration.', 'pacequill-post-scheduler' );
 		}
                 echo "<br/>";
         ?>
@@ -528,7 +486,7 @@ function pacequill_options_page() {
 			// if more than 100 users, just show a select box instead
 			if ( $user_query->get_total() > pacequill_filter( 'get_users_max', 100 ) ) { 
 ?>
-					<input name="pacequill_authors" type="text" size="20" value="<?php echo esc_attr( $pacequill_authors ); ?>"/> (User IDs seperated by commas)
+					<input name="pacequill_authors" type="text" size="20" value="<?php echo esc_attr( $pacequill_authors ); ?>"/> <?php esc_html_e( 'User IDs separated by commas.', 'pacequill-post-scheduler' ); ?>
 			<?php }
 
 			else { 
@@ -577,7 +535,7 @@ function pacequill_options_page() {
 		<div class='pacequill-limitday'><strong><em><?php esc_html_e('Sundays', 'pacequill-post-scheduler' );?></em></strong></div><?php esc_html_e('Time range(s)', 'pacequill-post-scheduler' );?>
                 <input name="pacequill_hours_sun" type="text" size="20" value="<?php echo esc_attr( get_option('pacequill_hours_sun') ); ?>"/> <?php esc_html_e('in 24-hour format', 'pacequill-post-scheduler' );?>
                 <br /><?php esc_html_e('Separate allowed hours with dashes and commas. Example: 0400-1230, 1500-2100', 'pacequill-post-scheduler' );?>
-                <br /><?php esc_html_e('If left blank, all times for that day are allowed for auto post checks.', 'pacequill-post-scheduler' );?>
+                <br /><?php esc_html_e('Leave a day blank to allow all hours, or enter 0 to skip that day.', 'pacequill-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
@@ -592,7 +550,7 @@ function pacequill_options_page() {
         </td><td align="left">
                 <input type="checkbox" name="pacequill_drafts" value="checkbox" <?php if (get_option('pacequill_drafts')) echo "checked='checked'"; ?>/> <?php esc_html_e('Drafts. If checked, drafts will be checked for posting.', 'pacequill-post-scheduler' );?><br /> 
                 <input type="checkbox" name="pacequill_pending" value="checkbox" <?php if (get_option('pacequill_pending')) echo "checked='checked'"; ?>/> <?php esc_html_e('Pending. If checked, pending posts will be checked for posting.', 'pacequill-post-scheduler' );?><br /> 
-                <input type="checkbox" name="pacequill_publish" value="checkbox" <?php if (get_option('pacequill_publish')) echo "checked='checked'"; ?>/> <?php esc_html_e('Publish. If checked, published posts will be checked for posting/recycling. This disables Recycle Posts Mode.', 'pacequill-post-scheduler' );?><br /> 
+                <input type="checkbox" name="pacequill_publish" value="checkbox" <?php if (get_option('pacequill_publish')) echo "checked='checked'"; ?>/> <?php esc_html_e('Published. Include published posts that match the recycling rules in the main selection.', 'pacequill-post-scheduler' );?><br />
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
@@ -641,7 +599,7 @@ function pacequill_options_page() {
                 <strong><?php esc_html_e('Number of Posts', 'pacequill-post-scheduler' );?></strong>
         </td><td align="left">
                 <input name="pacequill_batch" type="text" size="10" value="<?php echo esc_attr( get_option('pacequill_batch') ); ?>"/>
-                <br /><?php esc_html_e('The number of eligible posts to publish OR number of published posts to recycle as new at each auto post check', 'pacequill-post-scheduler' );?>
+                <br /><?php esc_html_e('Maximum number of posts to publish or recycle per check.', 'pacequill-post-scheduler' );?>
         </td></tr>
 
         <tr valign="top"><td width="25%" align="right">
@@ -682,401 +640,6 @@ function pacequill_options_page() {
         </div>
 	</div>
 <?php
-}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-function pacequill_time_seconds($num,$timeperiod) {
-	if ($timeperiod == 'days')
-		$timeval = 3600 * 24;
-	else if ($timeperiod == 'hours')
-		$timeval = 3600;
-	else
-		$timeval = 1;
-	// is this a range? i.e 2-6? pick a random time between them
-	if ( preg_match( "/(\d+)\s*\D+\s*(\d+)/", $num, $matches ) ) {
-			$random = wp_rand( $matches[1] * $timeval, $matches[2] * $timeval);
-		return $random;
-	}
-	else
-		return (int)($num * $timeval);
-}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-function pacequill_heartbeat() {
-	if ( ! pacequill_migration_ready() ) {
-		return;
-	}
- // absolutely ensure our scheduled event is still scheduled!
-    if ( FALSE == get_option('pacequill_enabled') ) {	// PaceQuill is not enabled - do nothing
-	return;
-    }
-    if ( wp_next_scheduled( 'pacequill_auto_post_hook' ) ) { // event hook exists - do nothing
-	return;
-    }
-    // some other code/plugin has stomped our event hook! reset
-    pacequill_write_log( "Notice! PaceQuill enabled but 'pacequill_auto_post_hook' mysteriously removed by another plugin. Resetting..." );
-    pacequill_schedule_event();
-}
-add_action('wp_head', 'pacequill_heartbeat');
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-function pacequill_set_next_schedule($schedules) {	// add custom time when to check for next auto post
-    if ( FALSE == get_option('pacequill_enabled') ) { // PaceQuill is not enabled - do nothing
-	return $schedules;
-    }
-
-    $timesecs = pacequill_time_seconds(get_option('pacequill_next'),get_option('pacequill_next_time'));
-    $schedules['pacequill_schedule'] = array(
-        'interval' => $timesecs, 'display' => 'PaceQuill Post Scheduler Check'
-    );
-    return $schedules;
-}
-add_filter('cron_schedules', 'pacequill_set_next_schedule', 99);
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-function pacequill_time_check() { // check if there are day/hour limits
-	$pacequill_debug = get_option('pacequill_debug');
-
-	$pacequill_excludes = get_option('pacequill_excludes');
-	if (!empty($pacequill_excludes)) {
-		$unique_date = wp_date( 'd-m-Y' );
-		$yearly_date = wp_date( 'd-m' );
-		$month = wp_date( 'M' );
-		$day = wp_date( 'd' );
-		$exclude_dates = explode(",",$pacequill_excludes);
-		$date = 0;
-		foreach($exclude_dates as $ed) {
-			if ($ed == $unique_date) {
-				$s = 'date'; $date = $unique_date;
-			}
-			else if ($ed == $yearly_date) {
-				$s = 'date'; $date = $yearly_date;
-			}
-			else if ($ed == $month) {
-				$s = 'month'; $date = $month;
-			}
-			else if ($ed == $day) {
-				$s = 'day'; $date = $day;
-			}
-			if ( $date ) {
-				/* translators: %1$s: exclusion type; %2$s: matching exclusion value. */
-				if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: today matches excluded %1$s %2$s, no post check will occur.', 'pacequill-post-scheduler' ), $s, $date ) );
-				return 0;
-			}
-		}
-	}
-
-	$today = strtolower( wp_date( 'D' ) );
-	$pacequill_hours = get_option('pacequill_hours_' . $today);
-
-	if ($pacequill_hours == '0') { // 0 = no posts for this day
-		/* translators: %s: day of the week. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: 0 found for %s, no post check will occur.', 'pacequill-post-scheduler' ), $today ) );
-		return 0;
-	}
-	if (!empty($pacequill_hours)) {
-		$time = wp_date( 'Hi' );
-		$ranges = explode(",",$pacequill_hours);
-		foreach($ranges as $range) {
-			$range = preg_replace('/\s+/', '', $range );
-			$hours = explode("-",$range);
-			if ( count( $hours ) != 2 ) {
-				/* translators: %1$s: day name; %2$s: invalid time range. */
-				pacequill_write_log( sprintf ( __( 'Error: %1$s time range of %2$s not recognized.', 'pacequill-post-scheduler' ), wp_date( 'l' ), $range ) );
-				continue;
-			}
-			if ( ! is_numeric( $hours[0] ) ) {
-				/* translators: %1$s: day name; %2$s: invalid time value. */
-				pacequill_write_log( sprintf ( __( "Error: %1\$s time range '%2\$s' is not an integer.", 'pacequill-post-scheduler' ), wp_date( 'l' ), $hours[0] ) );
-			}
-			if ( ! is_numeric( $hours[1] ) ) {
-				/* translators: %1$s: day name; %2$s: invalid time value. */
-				pacequill_write_log( sprintf ( __( "Error: %1\$s time range '%2\$s' is not an integer.", 'pacequill-post-scheduler' ), wp_date( 'l' ), $hours[1] ) );
-			}
-			if ($hours[0] <= $time && $time <= $hours[1]) {
-				return 1;
-			}
-		}
-		/* translators: %1$s: current time; %2$s: day; %3$s: range start; %4$s: range end. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: current time %1$s is not in allowed time range for %2$s (%3$s - %4$s), no post check will occur.', 'pacequill-post-scheduler' ), $time, $today, $hours[0], $hours[1] ) );
-		return 0;
-	}
-return 1;
-}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-function pacequill_verify_cron_event() {
-	$crons = get_option( 'cron' );
-	if ( ! is_array( $crons ) ) {
-		return 1;
-	}
-	$events = 0;
-	$hook = 'pacequill_auto_post_hook';
-	foreach ( $crons as $timestamp => $cron ) {
-		if ( isset( $cron[$hook] ) ) {
-			$events++;
-		}
-	}
-	if ( $events > 1 ) {    // only 1 event should be scheduled for the hook. slow db issue/bug?
-		// clear all hook events
-		wp_clear_scheduled_hook( $hook );
-
-		// set a fresh event 
-		wp_schedule_event( time(), 'pacequill_schedule', 'pacequill_auto_post_hook' );
-
-		pacequill_write_log( "CRON: {$hook} hook had {$events} events scheduled (probable reason: database too slow/timed out when WordPress sets events). Resetting." );
-		return 0;
-	}
-	return 1;
-}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-// Does the actual work:
-function pacequill_auto_post() {
-	if ( ! pacequill_migration_ready() ) {
-		return;
-	}
-
-
-	pacequill_check_log_size();
-
-	$pacequill_enabled = (bool)get_option('pacequill_enabled');
-	if ($pacequill_enabled == FALSE) return;
-
-	if (!pacequill_verify_cron_event()) return;
-	if (!pacequill_time_check()) return;
-
-	$pacequill_debug = get_option('pacequill_debug');
-
-	if ($pacequill_debug) pacequill_write_log( __( 'DEBUG: pacequill_auto_post_hook triggered, looking for eligible posts...', 'pacequill-post-scheduler' ) );
-
-	$pacequill_drafts = (bool)get_option('pacequill_drafts');
-	$pacequill_pending = (bool)get_option('pacequill_pending');
-	$pacequill_publish = (bool)get_option('pacequill_publish');
-	$pacequill_cats = get_option('pacequill_cats');
-	$pacequill_authors = get_option('pacequill_authors');
-	$pacequill_keyword_search = get_option('pacequill_keyword_search');
-	$pacequill_batch = (int)get_option('pacequill_batch');
-	$pacequill_random = (bool)get_option('pacequill_random');
-	$pacequill_recycle = (bool)get_option('pacequill_recycle');
-	$pacequill_recycle_new = (bool)get_option('pacequill_recycle_new');
-	$pacequill_recycle_min = (int)get_option('pacequill_recycle_min');
-	$pacequill_recycle_min_time = get_option('pacequill_recycle_min_time');
-	$pacequill_recycle_onthisday = (bool)get_option('pacequill_recycle_onthisday');
-	$pacequill_post_types = get_option('pacequill_post_types');
-
-	$pacequill_max_per_day = get_option('pacequill_max_per_day');
-	$pacequill_num_day = explode(",", get_option('pacequill_num_day')); # example: 4,2 = today the 4th of the month, 2 posts already published today
-
-	$today = wp_date( 'd', current_time( 'timestamp', true ) );
-
-	/* translators: %1$s: stored day-count data; %2$d: current day of the month. */
-	if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: pacequill_num_day stats are %1$s and today is day %2$d.', 'pacequill-post-scheduler' ), wp_json_encode( $pacequill_num_day ), $today ) );
-
-	if ($pacequill_num_day[0] && $pacequill_num_day[0] != $today) # if new day, reset num
-		$day_num = (int) 0;
-	else
-		$day_num = isset($pacequill_num_day[1]) ? (int) $pacequill_num_day[1] : (int) 0;
-
-	if ($pacequill_max_per_day && $day_num >= $pacequill_max_per_day) {
-		/* translators: %1$s: configured daily maximum; %2$s: current day of the month. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: Reached maximum number of published/recycled posts (%1$s) for day %2$s, no post check will occur.', 'pacequill-post-scheduler' ), $pacequill_max_per_day, $today ) );
-		return;
-	}
-
-	// set up the basic post query
-	$post_types = explode(',', $pacequill_post_types);
-
-	$args = array(
-		'posts_per_page' 	=> $pacequill_batch,
-		'cat' 			=> $pacequill_cats,
-		'author'		=> $pacequill_authors,
-		'post_type' 		=> $post_types,
-		'ignore_sticky_posts'	=> true
-	);
-
-	$post_statuses = array();
-        if ($pacequill_drafts == TRUE)
-		$post_statuses[] = 'draft';
-        if ($pacequill_pending == TRUE)
-		$post_statuses[] = 'pending';
-        if ($pacequill_publish == TRUE) {
-		$post_statuses[] = 'publish';
-		// can't use date_filter because it would affect drafts/pending as well. get all posts and check below
-		if ($pacequill_recycle_min) 
-			$args['posts_per_page'] = -1;
-	}
-
-	$results = null;
-        if (!empty($post_statuses))  {
-		$args['post_status'] = $post_statuses;
-	}
-	$args['order'] = "ASC";
-       	if ($pacequill_random == TRUE) $args['orderby'] = "rand";
-
-        if (!empty($pacequill_keyword_search))  {
-		$args['s'] = $pacequill_keyword_search;
-	}
-
-	$args = pacequill_filter('eligible_query', $args);
-
-	if ( ! empty( $args['post_status'] ) ) {
-		/* translators: %s: the eligible-post query arguments. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: eligible posts WP_Query %s', 'pacequill-post-scheduler' ), wp_json_encode( $args ) ) );
-		$results = new WP_Query($args);
-		$num_results = isset( $results->post_count ) ? $results->post_count : 0;
-		/* translators: %s: number of matching posts. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: found %s results.', 'pacequill-post-scheduler' ), $num_results ) );
-	}
-
-	// if no eligible post types checked or no results, check if we should recycle posts instead
-	if ( ( !$results || !$results->have_posts() ) && $pacequill_recycle == TRUE) {	
-		if ($pacequill_debug) pacequill_write_log( __('DEBUG: no eligible posts, entering Recycle Posts Mode.', 'pacequill-post-scheduler') );
-		// Here we CAN use date_query because we're only checking for published posts
-		if ($pacequill_recycle_min) {
-			if ( $pacequill_recycle_onthisday ) { // make sure onthisday doesn't recycle today's post(s)
-				$before = $pacequill_recycle_min . ' days ago';
-			}
-			else {
-				$before = $pacequill_recycle_min . ' ' . $pacequill_recycle_min_time . ' ago';
-			}
-			$args['date_query'] = array(
-					'before' => $before
-			);
-		}
-		if ( $pacequill_recycle_onthisday ) {
-			$today = getdate();
-			$otd_args = array(
-				'month' => $today['mon'],
-				'day'	=> $today['mday']
-			);
-			$args['date_query'] = array_merge( isset( $args['date_query'] ) ? $args['date_query'] : array(), $otd_args );
-		}
-		$args['post_status'] = "publish";
-		$args['orderby'] = "post_date";
-		$args['order'] = "ASC";
-		$args = pacequill_filter('recycle_query', $args);
-		/* translators: %s: the recycle-post query arguments. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: recycle posts WP_Query %s', 'pacequill-post-scheduler' ), wp_json_encode( $args ) ) );
-		$results = new WP_Query($args);
-		/* translators: %s: number of recyclable posts. */
-		if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: found %s results.', 'pacequill-post-scheduler' ), $results->post_count ) );
-	}
-
-	if ( $results && $results->have_posts() ) {
-		// cycle through results and update
-		$cnt = $min_age = 0;
-        	if ($pacequill_publish == TRUE && $pacequill_recycle_min ) { // our special case to check
-			// get min age and compare it against 'now' - post publish time in loop below 
-			if ($pacequill_recycle_min_time == 'seconds')
-				$min_age = $pacequill_recycle_min;
-			else if ($pacequill_recycle_min_time == 'hours')
-				$min_age = $pacequill_recycle_min * 60 * 60;
-			else if ($pacequill_recycle_min_time == 'days')
-				$min_age = $pacequill_recycle_min * 60 * 60 * 24;
-		}
-		while ($results->have_posts() && $cnt < $pacequill_batch) {
-			$results->the_post();
-			/* translators: %s: title of the post being processed. */
-			if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: processing post %s', 'pacequill-post-scheduler' ), get_the_title() ) );
-			$id = get_the_ID();
-			$status = get_post_status($id);
-			$title = get_the_title($id);
-			if ($min_age && $status == "publish") { // our special case to check
-				$now_date = current_time("timestamp");
-				$post_date = get_the_date('r');
-				$post_date = strtotime($post_date);
-				$diff = $now_date - $post_date;
-				if ($diff <= $min_age) { // this post not aged enough to recycle
-					if ($pacequill_debug) pacequill_write_log( __('DEBUG: this post has not aged enough to recycle.', 'pacequill-post-scheduler') );
-					continue;
-				}
-			}
-
-			$update = array();
-			$update['ID'] = $id;
-			$update['post_status'] = 'publish';
-			$update['post_date_gmt'] = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp', true ) );
-			$update['post_date'] = get_date_from_gmt($update['post_date_gmt']);
-
-        		update_option('pacequill_updating', true);
-
-			if ($status == "publish") {
-				// save post as draft first
-				if ( true == $pacequill_recycle_new ) {
-				$as_new = array( 'ID' => $id, 'post_status' => 'draft' );
-				kses_remove_filters();
-				$return = wp_update_post($as_new, true);
-				kses_init_filters();
-				if ( is_wp_error( $return ) ) {
-					/* translators: %s: WordPress error message. */
-					pacequill_write_log( sprintf( __( 'ERROR: wp_update_post returned %s', 'pacequill-post-scheduler' ), $return->get_error_message() ) );
-					continue;
-				}
-				/* translators: %s: the post update arguments. */
-				if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: wp_update_post (as new) %s', 'pacequill-post-scheduler' ), wp_json_encode( $as_new ) ) );
-				}
-
-				$update = pacequill_filter('recycle_post', $update);
-			}
-			else
-				$update = pacequill_filter('update_post', $update);
-			/* translators: %s: the post update arguments. */
-			if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: wp_update_post %s', 'pacequill-post-scheduler' ), wp_json_encode( $update ) ) );
-			kses_remove_filters();
-			$return = wp_update_post($update, true);
-			kses_init_filters();
-
-        		update_option('pacequill_updating', false);
-
-			if ( is_wp_error( $return ) ) {
-				/* translators: %s: WordPress error message. */
-				pacequill_write_log( sprintf( __( 'ERROR: wp_update_post returned %s', 'pacequill-post-scheduler' ), $return->get_error_message() ) );
-				continue;
-			}
-
-			if ($status == "publish")
-				/* translators: %1$d: post ID; %2$s: post title. */
-				$str = sprintf ( __( "POST id %1\$d RECYCLED: '%2\$s'", 'pacequill-post-scheduler' ), $id, $title );
-			else
-				/* translators: %1$s: post status; %2$d: post ID; %3$s: post title. */
-				$str = sprintf ( __( "%1\$s POST id %2\$d PUBLISHED : '%3\$s'", 'pacequill-post-scheduler' ), $status, $id, $title );
-			pacequill_write_log( $str );
-			$cnt++;
-			$day_num = (int) $day_num + 1;
-			if ($pacequill_max_per_day && $day_num >= $pacequill_max_per_day) {
-				/* translators: %1$s: configured daily maximum; %2$s: current day of the month. */
-				if ($pacequill_debug) pacequill_write_log( sprintf( __( 'DEBUG: Reached maximum number of published/recycled posts (%1$s) for day %2$s.', 'pacequill-post-scheduler' ), $pacequill_max_per_day, $today ) );
-				break;
-			}
-
-		}
-		if ($cnt < $pacequill_batch && $day_num < $pacequill_max_per_day ) // only happens for special case check
-			pacequill_write_log( __("PaceQuill check - Unable to find eligible posts to publish/recycle.", 'pacequill-post-scheduler' ) );
-		else { // update pacequill_num_day
-			$pacequill_num_day = wp_date( 'd', current_time( 'timestamp', true ) ) . "," . $day_num;
-        		update_option('pacequill_num_day', $pacequill_num_day);
-		}
-	}
-	else if ( ! empty( $args['post_status'] ) && 'publish' === $args['post_status'] ) {
-		pacequill_write_log( __("PaceQuill check - Unable to find posts to recycle.", 'pacequill-post-scheduler' ) );
-	}
-	else {
-		pacequill_write_log( __("PaceQuill check - Unable to find eligible posts to publish.", 'pacequill-post-scheduler' ) );
-	}
-
-	if ( $pacequill_debug ) {
-		$scheduledtime = wp_next_scheduled('pacequill_auto_post_hook');
-		$formatscheduledtime = wp_date( 'Y-m-d H:i:s', $scheduledtime ) . " " . get_option( 'timezone_string' );
-		/* translators: %s: the next scheduled date and time. */
-		pacequill_write_log( sprintf( __( 'DEBUG: wp_next_scheduled for %s.', 'pacequill-post-scheduler' ), $formatscheduledtime ) );
-	}
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1159,20 +722,3 @@ function pacequill_plugin_action_links($links, $file) {
 
     return $links;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-add_action( 'publish_post', 'pacequill_check_for_restart', 10, 2 );
-
-function pacequill_check_for_restart( $post_id, $post ) {
-	// don't restart if post already published
-	if ( $post->post_date != $post->post_modified ) return;	
-
-	if (get_option('pacequill_enabled') == FALSE) return;
-	if (get_option('pacequill_restart') == FALSE) return;
-	if (get_option('pacequill_updating') == TRUE) return;
-	pacequill_schedule_event(1);
-}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-?>

@@ -143,10 +143,10 @@ function pacequill_maybe_migrate() {
                 if ( ! pacequill_import_log($source) ) { update_option('pacequill_migration_error', 'database', false); return; }
             }
         }
-        update_option('pacequill_updating', false);
+        pacequill_activation();
         if ( get_option('pacequill_enabled') && ! wp_next_scheduled('pacequill_auto_post_hook') ) {
-            $due = false !== $next ? max(time() + 1, (int) $next) : time() + pacequill_time_seconds(get_option('pacequill_next',24), get_option('pacequill_next_time','hours'));
-            if ( ! wp_schedule_event($due, 'pacequill_schedule', 'pacequill_auto_post_hook') ) { update_option('pacequill_migration_error', 'schedule', false); return; }
+            $due = false !== $next ? max(time() + 1, (int) $next) : time() + pacequill_check_interval();
+            if ( ! pacequill_queue_check($due) ) { update_option('pacequill_migration_error', 'schedule', false); return; }
         }
         update_option('pacequill_migration_complete', $importing ? 'imported' : 'fresh', false);
         if ( ! get_option('pacequill_migration_complete') ) { update_option('pacequill_migration_error', 'database', false); return; }
