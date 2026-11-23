@@ -38,7 +38,7 @@ Existing PaceQuill values are preserved. If both legacy settings formats exist, 
 
 Old site-level plugins are silently deactivated and both old scheduled tasks are removed. Enabled scheduling keeps its next check time where available; disabled scheduling remains disabled. If you manually deactivated an old plugin, it may already have saved a disabled status. Review the imported status before enabling scheduling.
 
-Wait for the migration-complete notice under Settings -> PaceQuill Post Scheduler before deleting the old plugins. Uninstalling old plugins after completion cannot remove PaceQuill's independent copied data. Source data is retained until you uninstall its old plugin.
+After a successful import, the migration-complete notice appears once under Settings -> PaceQuill Post Scheduler. Review it before deleting the old plugins. Uninstalling old plugins after completion cannot remove PaceQuill's independent copied data. Source data is retained until you uninstall its old plugin.
 
 A failed import pauses PaceQuill and retries on a later request. Do not re-enable an old scheduler during migration. On multisite, deactivate network-active predecessors through Network Admin first. Import runs separately when each site loads; activate PaceQuill per site and review each site's notice. Uninstall cleanup is scoped to the current site.
 
@@ -100,6 +100,7 @@ Derived from Auto Post Scheduler by johnh10. Rebranding and maintenance by Shahi
 = 1.0.4 =
 * Show overdue checks and daily usage separately on the settings page.
 * Record cron starts and reasons for skipped checks in Debug Mode.
+* Show the migration-complete notice once after importing from a previous scheduler.
 
 = 1.0.3 =
 * Restore missing PaceQuill checks during WordPress startup, including server cron, and preserve the next due time when updating.

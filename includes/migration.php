@@ -150,6 +150,9 @@ function pacequill_maybe_migrate() {
         }
         update_option('pacequill_migration_complete', $importing ? 'imported' : 'fresh', false);
         if ( ! get_option('pacequill_migration_complete') ) { update_option('pacequill_migration_error', 'database', false); return; }
+        if ( $importing ) {
+            add_option( 'pacequill_migration_notice_pending', '1', '', false );
+        }
         delete_option('pacequill_migration_error');
         delete_option('pacequill_migration_next');
     } finally { delete_option('pacequill_migration_lock'); }
@@ -176,7 +179,10 @@ function pacequill_migration_notice() {
         return;
     }
     $screen = get_current_screen();
-    if ( $screen && 'settings_page_pacequill-post-scheduler' === $screen->id && 'imported' === get_option('pacequill_migration_complete') ) {
+    // Only the request that consumes the pending notice can display it.
+    if ( $screen && 'settings_page_pacequill-post-scheduler' === $screen->id
+        && 'imported' === get_option( 'pacequill_migration_complete' )
+        && delete_option( 'pacequill_migration_notice_pending' ) ) {
         echo '<div class="notice notice-success"><p>' . esc_html__('Migration complete. Settings and activity logs are now stored in PaceQuill. The previous schedulers are inactive. Review the enabled status below before removing the old plugins.', 'pacequill-post-scheduler') . '</p></div>';
     }
 }
