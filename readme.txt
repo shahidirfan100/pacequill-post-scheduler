@@ -14,6 +14,12 @@ Publish eligible posts and recycle older content at your chosen intervals, with 
 
 PaceQuill Post Scheduler publishes eligible posts automatically through WordPress scheduled tasks. Choose an interval, set publishing rules, and enable the scheduler. You can also recycle older published posts.
 
+= Video walkthrough =
+
+Set a publishing interval, test with one draft, and check the activity log.
+
+https://www.youtube.com/watch?v=NnCgD0LI23M
+
 * Fixed or random publishing intervals and a start delay.
 * Post types, categories, authors, and keyword filters.
 * Allowed hours for each weekday and excluded dates.
