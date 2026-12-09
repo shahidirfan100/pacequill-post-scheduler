@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PaceQuill Post Scheduler
  * Description: Publishes posts or recycles old posts at specified time intervals automatically.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Shahid Irfan
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define('PACEQUILL_VERSION', '1.0.4');
+define('PACEQUILL_VERSION', '1.0.5');
 define('PACEQUILL_DB_VERSION', '1.0');
 
 require_once __DIR__ . '/includes/migration.php';
