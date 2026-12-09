@@ -4,7 +4,7 @@ Tags: scheduling, posts, publish, recycle, scheduler
 Requires at least: 5.3
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -102,6 +102,10 @@ PaceQuill does not send scheduler data to external services or load remote fonts
 Derived from Auto Post Scheduler by johnh10. Rebranding and maintenance by Shahid Irfan. Distributed under the GNU General Public License, version 2 or later.
 
 == Changelog ==
+
+= 1.0.5 =
+* Updated the declared WordPress compatibility to 7.2 after integration tests.
+* Added a video walkthrough to the plugin description.
 
 = 1.0.4 =
 * Show overdue checks and daily usage separately on the settings page.
