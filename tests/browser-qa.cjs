@@ -5,6 +5,17 @@ const { inspect, responsive } = require('./browser-diagnostics.cjs');
 const baseURL = 'http://127.0.0.1:8090';
 const settings = '/wp-admin/options-general.php?page=pacequill-post-scheduler';
 const password = 'pacequill-test';
+// WordPress 5.3.21 bundles a jQuery unload handler retired by modern Chrome.
+// Record this core-only diagnostic rather than patching the tested WordPress version.
+const coreUnload = entry => {
+    if (entry.message !== 'Permissions policy violation: unload is not allowed in this document.') return false;
+    try {
+        const url = new URL(entry.url);
+        return url.origin === baseURL && url.pathname === '/wp-admin/load-scripts.php' &&
+            url.searchParams.get('ver') === '5.3.21' &&
+            url.searchParams.get('load[chunk_0]') === 'jquery-core,jquery-migrate,utils';
+    } catch { return false; }
+};
 
 async function login(page, user, destination) {
     await page.goto('/wp-login.php?redirect_to=' + encodeURIComponent(baseURL + destination));
@@ -62,17 +73,19 @@ async function login(page, user, destination) {
             await page.locator('[name=pacequill_enable_scheduler]').waitFor();
             await measure(page, 'disabled-after-roundtrip');
             const start = responses.length;
-            const front = await page.goto('/');
+            const post = process.env.BROWSER_PUBLIC_POST_ID;
+            assert.match(post || '', /^\d+$/);
+            const front = await page.goto('/?p=' + post);
             assert.equal(front.status(), 200);
             await measure(page, 'front-page');
             assert.ok(!responses.slice(start).some(r => r.url.includes('/wp-content/plugins/pacequill-post-scheduler/')), 'Admin-only assets appeared on the front end');
-        });
+        }, () => false, coreUnload);
         const readOnly = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
         await inspect(readOnly, 'pacequill-subscriber', async () => {
             const page = await readOnly.newPage();
             assert.equal((await login(page, 'browser-subscriber', settings)).status(), 403);
             assert.equal(await page.locator('.pacequill').count(), 0);
-        }, entry => entry.method === 'GET' && entry.url === baseURL + settings && entry.status === 403);
+        }, entry => entry.method === 'GET' && entry.url === baseURL + settings && entry.status === 403, coreUnload);
     } finally {
         await browser.close();
     }

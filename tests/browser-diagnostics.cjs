@@ -10,7 +10,7 @@ const viewports = [
     { width: 320, height: 720 },
 ];
 
-async function inspect(context, label, execute, expected = () => false) {
+async function inspect(context, label, execute, expected = () => false, knownCoreConsole = () => false) {
     await fs.mkdir(out, { recursive: true });
     const errors = [], warnings = [], measurements = [], responses = [];
     context.on('response', response => {
@@ -26,7 +26,9 @@ async function inspect(context, label, execute, expected = () => false) {
         page.on('pageerror', error => errors.push({ type: 'javascript', url: page.url(), message: error.message }));
         page.on('console', message => {
             const entry = { type: 'console-' + message.type(), url: message.location().url, message: message.text() };
-            if (message.type() === 'error') {
+            if (message.type() === 'error' && knownCoreConsole(entry)) {
+                warnings.push({ ...entry, type: 'known-upstream-console-error' });
+            } else if (message.type() === 'error') {
                 // Only the exact, asserted denial document may produce a browser-generated 403 message.
                 if (!(/^Failed to load resource:.*\b403\b/.test(entry.message) && expected({ method: 'GET', url: entry.url, status: 403 }))) {
                     errors.push(entry);

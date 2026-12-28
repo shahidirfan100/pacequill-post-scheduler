@@ -32,3 +32,5 @@ Record the first 20 WordPress.org results for “WordPress auto publish drafts a
 
 - Require Chrome DevTools browser checks on the existing WordPress/PHP matrix: settings save and persistence, enable/disable, permissions and invalid nonce, admin-only asset scoping, four widths (320/390/768/1440), local response timing and browser/PHP diagnostics.
 - Preserve the existing GitHub release workflow's exact-commit CI dependency. A failed browser step blocks release; retain diagnostics for investigation and confirm a green rerun before merging. These tests are isolated fixtures, not production performance benchmarks or a complete accessibility audit.
+
+- Initial browser results exposed a missing favicon on the disposable install and a deliberately unreachable embed in an existing cron fixture. Serve a valid icon and use a separate local post for the front-end check. WordPress 5.3.21's bundled jQuery admin scripts also trigger Chrome's retired unload permission diagnostic: record this exact core script/version/message in the report; all other console and network errors remain fatal. The plugin cannot repair a historical WordPress core script.

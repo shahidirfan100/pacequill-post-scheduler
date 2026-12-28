@@ -105,6 +105,16 @@ jobs:
           wp --path="$WP_PATH" option update show_avatars 0
           wp --path="$WP_PATH" user create browser-subscriber subscriber@example.test --role=subscriber --user_pass=pacequill-test
           wp --path="$WP_PATH" plugin is-active pacequill-post-scheduler
+          export BROWSER_PUBLIC_POST_ID=$(wp --path="$WP_PATH" post create --post_title="Browser QA" --post_content="Local front-end fixture." --post_status=publish --porcelain)
+          python3 - <<'PY'
+          import os, struct
+          from pathlib import Path
+          pixels = bytes((82, 98, 28, 255)) * (16 * 16)
+          mask = bytes(4 * 16)
+          bitmap = struct.pack("<IIIHHIIIIII", 40, 16, 32, 1, 32, 0, len(pixels), 0, 0, 0, 0) + pixels + mask
+          header = struct.pack("<HHHBBBBHHII", 0, 1, 1, 16, 16, 0, 0, 1, 32, len(bitmap), 22)
+          (Path(os.environ["WP_PATH"]) / "favicon.ico").write_bytes(header + bitmap)
+          PY
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           php -S 127.0.0.1:8090 -t "$WP_PATH" > "$RUNNER_TEMP/browser-http.log" 2>&1 &
           server=$!
