@@ -46,7 +46,9 @@ async function login(page, user, destination) {
                 form: { pacequill_update_options: '1', pacequill_batch: '99', pacequill_nonce: 'invalid' },
                 maxRedirects: 0,
             });
-            assert.equal(invalid.status(), 403);
+            // WordPress can already have sent admin headers before the settings callback runs.
+            assert.ok([200, 403].includes(invalid.status()), 'Unexpected nonce denial status: ' + invalid.status());
+            assert.match(await invalid.text(), /The link you followed has expired/);
             await page.goto(settings);
             assert.equal(await page.locator('[name=pacequill_batch]').inputValue(), '3');
 
