@@ -13,7 +13,7 @@ jobs:
   scheduler:
     name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -82,6 +82,7 @@ jobs:
           define( 'DISABLE_WP_CRON', true );
           define( 'WP_DEBUG', true );
           define( 'WP_DEBUG_LOG', true );
+          define( 'WP_DEBUG_DISPLAY', false );
           PHP
           wp --path="$WP_PATH" core install --url=http://pacequill.test --title=PaceQuill \
             --admin_user=qa --admin_password=pacequill-test --admin_email=qa@example.test --skip-email
@@ -96,6 +97,57 @@ jobs:
             cat "$WP_PATH/wp-content/debug.log"
             exit 1
           fi
+
+      - name: Chromium DevTools, settings, permission and responsive checks
+        run: |
+          wp --path="$WP_PATH" option update siteurl http://127.0.0.1:8090
+          wp --path="$WP_PATH" option update home http://127.0.0.1:8090
+          wp --path="$WP_PATH" option update show_avatars 0
+          wp --path="$WP_PATH" user create browser-subscriber subscriber@example.test --role=subscriber --user_pass=pacequill-test
+          wp --path="$WP_PATH" plugin is-active pacequill-post-scheduler
+          export BROWSER_PUBLIC_POST_ID=$(wp --path="$WP_PATH" post create --post_title="Browser QA" --post_content="Local front-end fixture." --post_status=publish --porcelain)
+          python3 - <<'PY'
+          import os, struct
+          from pathlib import Path
+          pixels = bytes((82, 98, 28, 255)) * (16 * 16)
+          mask = bytes(4 * 16)
+          bitmap = struct.pack("<IIIHHIIIIII", 40, 16, 32, 1, 32, 0, len(pixels), 0, 0, 0, 0) + pixels + mask
+          header = struct.pack("<HHHBBBBHHII", 0, 1, 1, 16, 16, 0, 0, 1, 32, len(bitmap), 22)
+          (Path(os.environ["WP_PATH"]) / "favicon.ico").write_bytes(header + bitmap)
+          PY
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          php -S 127.0.0.1:8090 -t "$WP_PATH" > "$RUNNER_TEMP/browser-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for attempt in {1..30}; do
+            curl -fsS http://127.0.0.1:8090/wp-login.php >/dev/null && break
+            sleep 1
+          done
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          node --check tests/browser-diagnostics.cjs
+          node --check tests/browser-qa.cjs
+          node tests/browser-qa.cjs
+
+      - name: Check browser-phase PHP diagnostics
+        if: always()
+        run: |
+          if [ -s "$WP_PATH/wp-content/debug.log" ]; then
+            cat "$WP_PATH/wp-content/debug.log"
+            exit 1
+          fi
+          if [ -f "$RUNNER_TEMP/browser-http.log" ] && grep -Ei 'PHP (warning|fatal|deprecated|notice|parse error)' "$RUNNER_TEMP/browser-http.log"; then
+            exit 1
+          fi
+
+      - name: Upload browser QA evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-qa-wp-${{ matrix.wordpress }}-php-${{ matrix.php }}
+          path: |
+            browser-artifacts/
+            ${{ runner.temp }}/browser-http.log
+          retention-days: 14
 
       - name: Run WordPress Plugin Check
         if: matrix.php == '8.4'
