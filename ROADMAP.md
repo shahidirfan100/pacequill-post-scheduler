@@ -27,3 +27,8 @@ These are published descriptions and rounded install bands observed on the revie
 - **FAQ to answer** — Why did publishing pause after five posts, and when should it resume?
 
 Record the first 20 WordPress.org results for “WordPress auto publish drafts at intervals” in the same locale each week for eight weeks. Record absence as outside the first 20. Keep the slug fixed. Compare four weeks before and after the description change, log release dates and track the public install band. Treat 40+ active installs as a planning target, not a prediction. If visibility improves without a band change, observe five first-time users attempting the pictured task before adding features.
+
+## Browser QA release gate (December 2026)
+
+- Require Chrome DevTools browser checks on the existing WordPress/PHP matrix: settings save and persistence, enable/disable, permissions and invalid nonce, admin-only asset scoping, four widths (320/390/768/1440), local response timing and browser/PHP diagnostics.
+- Preserve the existing GitHub release workflow's exact-commit CI dependency. A failed browser step blocks release; retain diagnostics for investigation and confirm a green rerun before merging. These tests are isolated fixtures, not production performance benchmarks or a complete accessibility audit.
